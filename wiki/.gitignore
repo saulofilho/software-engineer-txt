@@ -13,3 +13,4 @@ dist/
 
 # Gerado por npm run ingest
 src/generated/notes.json
+public/data/

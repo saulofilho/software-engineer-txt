@@ -13,15 +13,17 @@
     "lint": "tsc -b --pretty false"
   },
   "dependencies": {
-    "@tailwindcss/typography": "^0.5.20",
-    "@tailwindcss/vite": "^4.1.14",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@fontsource-variable/mona-sans": "^6.0.0",
     "d3": "^7.9.0",
+    "highlight.js": "^11.13.0",
+    "lowlight": "^3.3.0",
     "lucide-react": "^0.546.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",
-    "remark-gfm": "^4.0.1",
-    "tailwindcss": "^4.1.14"
+    "rehype-highlight": "^7.0.2",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/d3": "^7.4.3",

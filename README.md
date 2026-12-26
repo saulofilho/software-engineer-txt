@@ -1,117 +1,80 @@
-# Software Engineering Resources
+<a href="https://saulofilho.github.io/software-engineer-txt/">
+  <img src=".github/images/atlas.png" alt="Software Engineer Atlas: o mapa das notas de estudo, com cada área em uma cor">
+</a>
 
-Welcome to the **Software Engineering Resources** repository! 🚀
+# Software Engineer Atlas
 
-**Software Engineer Atlas** (wiki + grafo): pasta [`wiki/`](./wiki) — após publicar no GitHub Pages: `https://saulofilho.github.io/software-engineer-txt/`
+Meus estudos de engenharia de software: mais de 160 notas ligadas entre si, com exemplos, armadilhas e referências oficiais.
 
-This repository is a curated collection of high-quality materials focused on **Software Engineering**. Whether you're a student, professional developer, educator, or researcher, you'll find resources here to deepen your understanding, stay updated with industry practices, and support continuous learning.
+**[Abrir o atlas](https://saulofilho.github.io/software-engineer-txt/)** · [Ver o mapa](https://saulofilho.github.io/software-engineer-txt/#/mapa) · [Por onde começar](#por-onde-começar) · [Todas as áreas](#áreas)
 
----
+*In English: study notes on software engineering, mostly in Portuguese. The [back-end](_data/backend/backend.md) and [Ruby on Rails](_data/ruby-on-rails/ruby-on-rails.md) interview questions are in English.*
 
-## 📚 Contents
+## Por onde começar
 
-### 📖 Study Materials  
-Books, tutorials, and structured courses covering core topics such as:
-
-- Software development lifecycle (SDLC)
-- Requirements engineering
-- Object-oriented and functional design
-- Agile methodologies (Scrum, Kanban, XP)
-- DevOps fundamentals
-- Version control with Git
-- Software architecture and design patterns
-
-### 📄 Documentation  
-References and manuals for widely-used tools, platforms, and frameworks in software engineering, including:
-
-- IDEs and code editors
-- CI/CD pipelines
-- Testing tools
-- Project management tools
-
-### 📝 Research & Whitepapers  
-Academic and industry publications on:
-
-- Software design and architecture
-- System scalability and performance
-- Algorithms and data structures
-- Secure coding practices
-- Software quality assurance
-- Human-computer interaction
-
-### 💡 Guides & Best Practices  
-Articles, case studies, and engineering blogs on:
-
-- Clean code and maintainability
-- Testing strategies (unit, integration, E2E)
-- Code review techniques
-- Refactoring and technical debt management
-- Design thinking and UX principles
-- System reliability and observability
-
----
-
-## 🗂️ Map of the studies
-
-Most notes are in Portuguese; the interview questions are in English.
-
-| Folder | What is there |
+| Trilha | Notas, em ordem |
 | --- | --- |
-| [`algorithms/`](algorithms/algorithms.md), [`data-structures/`](data-structures/) | Search, recursion, Big O, trees, stacks, queues, with runnable code |
-| [`design-patterns-ou-padroes-de-projeto/`](design-patterns-ou-padroes-de-projeto/design-patterns.md), [`engineering-principles/`](engineering-principles/) | Design patterns, SOLID, DRY, KISS, YAGNI |
-| [`architectural-patterns/`](architectural-patterns/software-architectures.md), [`system-design/`](system-design/system-design.md) | MVC, hexagonal, DDD, events, messaging, high demand |
-| [`backend/`](backend/back-end.md), [`frontend/`](frontend/react/react.md), [`mobile/`](mobile/flutter/flutter.md) | Rails, Sinatra, Django, Flask, FastAPI, .NET, React, Flutter |
-| [`database/`](database/), [`queues/`](queues/queues.md), [`cache/`](cache/cache.md) | SQL, PostgreSQL, NoSQL, Redis, Kafka, sharding |
-| [`cloud-computing/`](cloud-computing/) | AWS, Google Cloud, Kubernetes, Helm, OpenShift, Red Hat |
-| [`auth/`](auth/), [`cyber-security/`](cyber-security/), [`lgpd/`](lgpd/lgpd.md) | OAuth, OpenID, JWT, SSO, security, Brazilian data protection law |
-| [`ai/`](ai/ai.md) | LLMs, agents, MCP |
-| [`test/`](test/), [`agile-development/`](agile-development/agile-development.md) | TDD, BDD, Scrum |
-| [`_data/`](_data/) | Interview questions: back-end, Ruby, Rails |
+| **Base sólida** | [Big O em 5 minutos](algorithms/big-o-notation/big-o-notation.md) → [Array](data-structures/array/array.md) → [Hash Table](data-structures/hash/hash.md) → [Recursão](recursion/recursion.md) → [Git](git/git.md) → [TDD](test/test-driven-development/test-driven-development.md) |
+| **Código que dura** | [SOLID](engineering-principles/solid/solid.md) → [DRY](engineering-principles/dry/dry.md) → [Design Patterns](design-patterns-ou-padroes-de-projeto/design-patterns.md) → [Hexagonal](architectural-patterns/hexagonal/hexagonal.md) → [DDD](architectural-patterns/domain-driven-design/domain-driven-design.md) |
+| **Sistemas em escala** | [APIs](apis/apis.md) → [Cache](cache/cache.md) → [Sharding](database/sharding.md) → [Filas](queues/queues.md) → [Escalabilidade](architectural-patterns/scalability.md) → [System Design](system-design/system-design.md) |
+| **Entrevista técnica** | [Algoritmos](algorithms/algorithms.md) → [Resumo geral](_data/software-engineer/software-engineer.md) → [Back-end](_data/backend/backend.md) → [Ruby on Rails](_data/ruby-on-rails/ruby-on-rails.md) |
 
-## ✅ Examples that are tested
+## Áreas
 
-Code blocks marked with `run` are executed, and their output must match the `# => value` comments. Other snippets (cloud, YAML, framework code) are illustrative.
+| Área | O que tem |
+| --- | --- |
+| **Algoritmos e estruturas** | [Algoritmos](algorithms/algorithms.md), [Big O](algorithms/big-o-notation/big-o.md), [árvores](data-structures/tree/tree.md), [pilhas](data-structures/stack/stack.md), [filas](data-structures/queue/queue.md) |
+| **Princípios e padrões** | [SOLID](engineering-principles/solid/solid.md), [KISS](engineering-principles/kiss/kiss.md), [YAGNI](engineering-principles/yagni/yagni.md), [24 padrões de projeto](design-patterns-ou-padroes-de-projeto/design-patterns.md) |
+| **Arquitetura** | [Visão geral](architectural-patterns/software-architectures.md), [microsserviços](architectural-patterns/microservices/microservices.md), [eventos](architectural-patterns/event-driven-architecture/event-driven-architecture.md), [Kafka](architectural-patterns/queue-fila-mensageria/apache-kafka.md) |
+| **Linguagens e frameworks** | [Rails](backend/ruby/rails/rails.md), [Sinatra](backend/ruby/rails/sinatra.md), [Django](backend/python/django/django.md), [FastAPI](backend/python/fast-api/fastapi.md), [Flask](backend/python/flask/flask.md), [.NET](backend/c%23/dot-net.md), [React](frontend/react/react.md), [Flutter](mobile/flutter/flutter.md) |
+| **Dados e filas** | [SQL](database/sql/sql.md), [PostgreSQL](database/postgres/postgres.md), [NoSQL](database/nosql/nosql.md), [Redis](database/redis/redis.md), [filas na prática](queues/queues.md) |
+| **Nuvem e operação** | [AWS](cloud-computing/amazon-web-service/aws.md), [Google Cloud](cloud-computing/google-cloud-platform/gcp.md), [Kubernetes](cloud-computing/google-cloud-platform/kubernets/kubernets.md), [Terraform](iac-Infrastructure-as-code/terraform/terraform.md), [deploy](deploy/deploy.md) |
+| **Segurança** | [OAuth 2.0](auth/oauth2/oauth2.md), [OpenID Connect](auth/openid-connect/openid.md), [JWT](auth/jwt/jwt.md), [cybersecurity](cyber-security/cyber-security.md), [LGPD](lgpd/lgpd.md) |
+| **Sistema e ferramentas** | [Linux](cpu/linux/linux.md), [TCP](cpu/tcp/tcp.md), [DNS](cpu/server/dns.md), [concorrência](computer/concurrency/concurrency.md), [Bash](bash/bash.md), [Git](git/git.md) |
+| **Inteligência artificial** | [Por onde começar](ai/ai.md), [LLMs](ai/modelo-de-linguagem/llms.md), [agentes](ai/agent/ai-agent.md), [MCP](model-context-protocol/model-context-protocol.md) |
+| **Processo e testes** | [Ágil](agile-development/agile-development.md), [Scrum](agile-development/scrum/scrum.md), [TDD](test/test-driven-development/test-driven-development.md), [BDD](test/behavior-driven-development/behavior-driven-development.md) |
+| **Entrevistas** | [Resumo geral](_data/software-engineer/software-engineer.md), [Ruby](_data/ruby/ruby.md), [Rails](_data/ruby-on-rails/ruby-on-rails.md), [back-end](_data/backend/backend.md) |
+
+## O atlas
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/images/leitura.png" alt="Uma nota aberta, com as áreas à esquerda e o sumário à direita"></td>
+    <td width="50%"><img src=".github/images/busca.png" alt="A busca mostrando o trecho encontrado em cada nota"></td>
+  </tr>
+  <tr>
+    <td>Leitura com sumário, código colorido e notas vizinhas</td>
+    <td>Busca no texto inteiro, com <kbd>⌘K</kbd> ou <kbd>/</kbd></td>
+  </tr>
+</table>
+
+O código do site está em [`wiki/`](wiki/README.md). Para rodar na sua máquina:
 
 ```bash
-node scripts/check.mjs           # titles, local links and examples (Node, Ruby and Python)
-node scripts/check.mjs --links   # also tests every external URL
+cd wiki && npm install && npm run dev
 ```
 
-To add a study: one `# Title`, an example, the pitfalls, and a `## Referências` section with official links.
+## Exemplos testados
 
----
+Os blocos marcados com `run` são executados, e a saída precisa bater com os comentários `# =>`:
 
-## 🎯 Who Is This For?
+````markdown
+```ruby run
+puts [3, 1, 2].sort.first  # => 1
+```
+````
 
-- **Software Engineers & Developers** aiming to grow in areas like architecture, testing, and project design.  
-- **Students & Learners** studying computer science or related fields.  
-- **Researchers** exploring engineering processes and methodologies.  
-- **Team Leads & Architects** looking for resources on system design, code quality, and scaling engineering practices.
+```bash
+node scripts/check.mjs           # títulos, links entre notas e exemplos
+node scripts/check.mjs --links   # testa também os endereços externos
+```
 
----
+O verificador precisa de Node, Ruby e Python. Os demais trechos, como os de nuvem, YAML e frameworks, são ilustrativos.
 
-## 🤝 Contributing
+## Contribuir
 
-Contributions are welcome and encouraged! Here’s how to get involved:
+Achou um erro? Cada página do atlas tem o link **Editar no GitHub**. Uma nota nova segue este formato: um título `#`, para que serve, um exemplo, as armadilhas e `## Referências` com fontes oficiais. Rode o verificador antes de abrir o pull request.
 
-1. Fork the repository  
-2. Create a new branch (`feature/your-feature-name`)  
-3. Add your resources or improvements  
-4. Submit a pull request  
+## Licença
 
-Types of contributions:
-
-- Adding new study materials or tools
-- Fixing broken links
-- Updating outdated content
-- Suggesting new categories or topics
-
----
-
-## 📜 License
-
-This repository is open-source and distributed under the [MIT License](https://opensource.org/license/mit).
-
----
-
-**Happy learning and building great software! 🚀**
+[MIT](https://opensource.org/license/mit)

@@ -1,31 +1,17 @@
-import type { SimulationLinkDatum, SimulationNodeDatum } from 'd3';
-
 export interface Note {
   id: string;
   title: string;
+  /** Nome curto, para listas e mapa. */
+  short: string;
   path: string;
-  category: string;
-  content: string;
-  outboundIds: string[];
+  excerpt: string;
+  minutes: number;
+  /** Quantos exemplos são executados pelo scripts/check.mjs. */
+  tested: number;
+  links: string[];
 }
 
-export interface NotesBundle {
-  generatedAt: string;
-  count: number;
-  notes: Note[];
-}
-
-export interface GraphNode extends SimulationNodeDatum {
-  id: string;
-  title: string;
-  type: 'note' | 'concept' | 'orphan';
-  category: string;
-  val: number;
-}
-
-export interface GraphLink extends SimulationLinkDatum<GraphNode> {
-  source: string | GraphNode;
-  target: string | GraphNode;
-}
-
-export type ViewMode = 'read' | 'graph';
+export type Route =
+  | { view: 'home'; area?: string }
+  | { view: 'map' }
+  | { view: 'note'; id: string; heading?: string };
