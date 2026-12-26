@@ -135,7 +135,7 @@ class AhoCorasick
       while node && !node.next.key?(ch)
         node = node.fail
       end
-      node = node&.next[ch] || @root
+      node = node ? node.next[ch] : @root
       node.out.each { |pat_idx| res << [pat_idx, i] }
     end
     res
@@ -179,7 +179,7 @@ class CompressedTrie
     node = @root
     while !word.empty?
       matched = false
-      node.children.each do |label, child|
+      node.children.to_a.each do |label, child|
         # find common prefix
         common = ''
         label.chars.zip(word.chars).each do |x, y|

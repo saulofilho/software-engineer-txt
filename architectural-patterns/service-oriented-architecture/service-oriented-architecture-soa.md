@@ -1,69 +1,79 @@
-O que é arquitetura orientada a serviços?
-Arquitetura orientada a serviços (SOA) é um método de desenvolvimento de software que usa componentes de software chamados de serviços para criar aplicações de negócios. Cada serviço fornece um recurso de negócios, e todos eles também podem se comunicar entre si em diferentes plataformas e linguagens. Os desenvolvedores usam a SOA para reutilizar serviços em sistemas diferentes ou combinar vários serviços independentes para realizar tarefas complexas.
+# SOA (Service-Oriented Architecture)
 
-Por exemplo, vários processos de negócios em uma organização exigem a funcionalidade de autenticação de usuários. Em vez de reescrever o código de autenticação para todos os processos de negócios, você pode criar um único serviço de autenticação e reutilizá-lo para todas as aplicações. Da mesma maneira, quase todos os sistemas em uma organização de saúde, como sistemas de gerenciamento de pacientes e sistemas de prontuário eletrônico de saúde (EHR), precisam registrar pacientes. Eles podem chamar um único serviço comum para realizar essa tarefa.
+Organiza os sistemas de uma empresa como **serviços de negócio reutilizáveis**, com contrato publicado e independentes de plataforma. Dominou os anos 2000, junto com SOAP e o barramento corporativo (ESB).
 
-Quais são os benefícios da arquitetura orientada a serviços?
-A SOA tem vários benefícios em relação às arquiteturas monolíticas tradicionais, nas quais todos os processos são executados como uma única unidade. Alguns dos principais benefícios da SOA incluem:
+Exemplo: em vez de cada sistema do hospital ter seu cadastro de pacientes, existe um serviço "Paciente", usado pela recepção, pelo prontuário e pelo faturamento.
 
-Mais rapidez para entrada no mercado
-Os desenvolvedores reutilizam serviços em diferentes processos de negócios para poupar tempo e economizar custos. Eles podem estruturar aplicações muito mais rapidamente com a SOA do que escrevendo código e realizando integrações do zero.
+## Peças
 
-Manutenção eficiente
-É mais fácil criar, atualizar e depurar pequenos serviços do que grandes blocos de código em aplicações monolíticas. A modificação de qualquer serviço na SOA não afeta a funcionalidade geral do processo de negócios.
+| Peça | Papel |
+| --- | --- |
+| **Provedor** | implementa e mantém o serviço |
+| **Consumidor** | chama o serviço |
+| **Contrato** | operações, formatos, prazos e regras de uso (WSDL no SOAP, OpenAPI no REST) |
+| **Registro** | catálogo onde se descobre o que existe |
+| **ESB** | barramento que roteia, transforma formatos e orquestra |
 
-Maior adaptabilidade
-A SOA é mais adaptável aos avanços da tecnologia. Você pode modernizar suas aplicações de maneira eficiente e econômica. Por exemplo, as organizações de saúde podem usar a funcionalidade de sistemas de EHR mais antigos em aplicações baseadas na nuvem mais recentes.
+```text
+Recepção ──┐                 ┌── Paciente (Java, Oracle)
+Prontuário ┼──►  ESB  ◄──────┼── Agenda (.NET)
+Portal ────┘  (roteia,       └── Faturamento (legado, arquivo)
+               transforma)
+```
 
-Quais são os princípios básicos da arquitetura orientada a serviços?
-Não há diretrizes padrão bem definidas para implementar a arquitetura orientada a serviços (SOA). Porém, alguns princípios básicos são comuns em todas as implementações da SOA.
+## Princípios
 
-Interoperabilidade
-Cada serviço na SOA inclui documentos de descrição que especificam a funcionalidade do serviço e os termos e condições relacionados. Qualquer sistema cliente pode executar um serviço, independentemente da plataforma de base ou da linguagem de programação. Por exemplo, processos de negócios podem usar serviços escritos em C# e Python. Como não há interações diretas, as alterações em um serviço não afetam outros componentes que usam esse serviço.
+1. **Contrato explícito:** o consumidor depende dele, não do código.
+2. **Baixo acoplamento:** mudar por dentro não afeta quem usa.
+3. **Abstração:** o serviço é uma caixa-preta.
+4. **Reuso e composição:** serviços maiores montados com menores.
+5. **Sem estado** entre chamadas, sempre que possível.
+6. **Granularidade de negócio:** "Emitir apólice", não "atualizar coluna".
 
-Acoplamento fraco
-Os serviços na SOA devem ter acoplamento fraco, tendo a menor dependência possível de recursos externos, como modelos de dados ou sistemas de informações. Eles também devem ser stateless, sem reter informações de sessões ou transações anteriores. Dessa forma, se você modificar um serviço, ele não afetará significativamente as aplicações cliente e outros serviços que o utilizam.
+## Exemplo: tradução no barramento
 
-Abstração
-Os clientes ou usuários de serviços na SOA não precisam conhecer a lógica do código ou os detalhes de implementação do serviço. Para eles, os serviços devem parecer uma caixa preta. Os clientes obtêm as informações necessárias sobre o que o serviço faz e como utilizá-lo por meio de contratos de serviço e outros documentos de descrição de serviços.
+O que mais se faz em um ESB: o legado entrega um formato, o consumidor espera outro.
 
-Granularidade
-Os serviços na SOA devem ter um tamanho e escopo apropriados, idealmente empacotando uma única
-função de negócios distinta por serviço. Os desenvolvedores podem então usar vários serviços a fim de criar um serviço composto para realizar operações complexas.
+```python run
+import xml.etree.ElementTree as ET
 
-Quais são os componentes da arquitetura orientada a serviços?
-Existem quatro componentes principais na arquitetura orientada a serviços (SOA).
+def legado_buscar_paciente(codigo):
+    return f"<PAC><COD>{codigo}</COD><NOM>SILVA, ANA</NOM><SX>F</SX></PAC>"
 
-Serviço
-Serviços são os alicerces básicos da SOA. Eles podem ser privados (disponíveis apenas para usuários internos de uma organização) ou públicos (acessíveis pela Internet a todos). Individualmente, cada serviço tem três características principais.
+def paciente(codigo):
+    """Serviço publicado: contrato estável, qualquer que seja o legado."""
+    xml = ET.fromstring(legado_buscar_paciente(codigo))
+    sobrenome, nome = xml.findtext("NOM").title().split(", ")
+    return {"id": int(xml.findtext("COD")), "nome": f"{nome} {sobrenome}"}
 
-Implementação do serviço
-A implementação do serviço é o código que cria a lógica para realizar a função de serviço específica, como a autenticação de um usuário ou o cálculo de uma fatura.
+print(paciente(7))  # => {'id': 7, 'nome': 'Ana Silva'}
+```
 
-Contrato de serviço
-O contrato de serviço define a natureza do serviço e seus termos e condições associados, como os pré-requisitos para usar o serviço, o custo do serviço e a qualidade do serviço prestado.
- 
-Interface de serviço
-Na SOA, outros serviços ou sistemas se comunicam com um serviço por meio de sua interface de serviço. A interface define como você pode chamar o serviço para realizar atividades ou trocar dados. Ele reduz as dependências entre os serviços e aquele que os solicita. Por exemplo, até mesmo usuários com pouca ou nenhuma compreensão da lógica do código subjacente podem usar um serviço por meio de sua interface.
-Provedor de serviços
-O provedor de serviços cria, mantém e fornece um ou mais serviços que outros usuários podem utilizar. Organizações podem criar seus próprios serviços ou comprá-los de provedores de serviços terceirizados.
+## SOA ou microsserviços?
 
-Consumidor de serviços
-O consumidor de serviços solicita que o provedor de serviços execute um serviço específico. Pode ser um sistema inteiro, uma aplicação ou outro serviço. O contrato de serviço especifica as regras que o provedor e o consumidor de serviços devem seguir ao interagirem entre si. Provedores e consumidores de serviços podem pertencer a diferentes departamentos, organizações e até mesmo setores.
+| | SOA | [Microsserviços](../microservices/microservices.md) |
+| --- | --- | --- |
+| Escopo | a empresa inteira | uma aplicação |
+| Objetivo | reuso e integração | publicar com independência |
+| Comunicação | ESB com lógica | "pontas inteligentes, canos burros" |
+| Dados | banco muitas vezes compartilhado | um banco por serviço |
+| Governança | central | cada time decide |
 
-Registro de serviços
-Um registro de serviços, ou repositório de serviços, é um diretório de serviços disponíveis acessível pela rede. Ele armazena documentos de descrição de serviço de provedores de serviços. Documentos de descrição contêm informações sobre o serviço e como se comunicar com ele. Os consumidores de serviços podem descobrir facilmente os serviços de que precisam usando o registro de serviços.
+## Quando ainda faz sentido
 
-Como funciona a arquitetura orientada a serviços?
-Na arquitetura orientada a serviços (SOA), os serviços funcionam de maneira independente e fornecem funcionalidades ou troca de dados aos seus consumidores. O consumidor solicita informações e envia dados de entrada ao serviço. O serviço processa esses dados, realiza a tarefa e retorna uma resposta. Por exemplo, se uma aplicação usa um serviço de autorização, ela fornece ao serviço o nome de usuário e a senha. O serviço verifica esses dados e retorna uma resposta apropriada.
+Bancos, governo, saúde, indústria: muitos sistemas comprados, de épocas diferentes, que precisam conversar e não serão reescritos.
 
-Protocolos de comunicação
-Serviços se comunicam usando regras estabelecidas que determinam a transmissão de dados em uma rede. Essas regras são chamadas de protocolos de comunicação. Alguns protocolos padrão para implementar a SOA incluem:
+## Problemas conhecidos
 
-• Protocolo Simples de Acesso a Objetos (SOAP)
-• HTTP RESTful
-• Apache Thrift
-• Apache ActiveMQ
-• Serviço de Mensagens Java (JMS)
+- **ESB como gargalo:** toda mudança passa por um time, e a regra de negócio vai morar no barramento.
+- **Reuso forçado:** um serviço que tenta servir a todos não muda sem quebrar alguém.
+- **Latência** de cada salto e de cada transformação.
+- **Segurança:** o serviço interno também precisa de autenticação. Veja [OAuth 2](../../auth/oauth2/oauth2.md).
 
-Você pode até mesmo usar mais de um protocolo na sua implementação da SOA.
+Para expor um legado hoje, um **API gateway** com adaptadores pequenos costuma bastar.
+
+## Referências
+
+- [AWS: o que é SOA](https://aws.amazon.com/pt/what-is/service-oriented-architecture/)
+- [The Open Group: SOA Reference Architecture](https://www.service-architecture.com/articles/web-services/service-oriented-architecture-soa-definition.html)
+- [Service Oriented Ambiguity (Martin Fowler)](https://martinfowler.com/bliki/ServiceOrientedAmbiguity.html)

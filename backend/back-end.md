@@ -1,4 +1,4 @@
-# Linguagens
+# Linguagens para back-end
 
 ### **1. Ruby**
 
@@ -6,7 +6,7 @@
 - **Sintaxe**: Muito legível e expressiva (quase como pseudocódigo).
 - **Uso comum**: Desenvolvimento web com Ruby on Rails.
 - **Performance**: Mais lenta comparada a Go e .NET.
-- **Ecossistema**: Forte em web, mas perdeu popularidade para outras stacks.
+- **Ecossistema**: Maduro e forte em web; mercado menor que o de Python, Java e JavaScript.
 - **Ideal para**: Startups, MVPs rápidos, apps web com foco em produtividade.
 
 ---
@@ -27,7 +27,7 @@
 - **Paradigma**: Orientado a objetos, com suporte a funcional.
 - **Sintaxe**: Inspirada em C, semelhante ao Java.
 - **Uso comum**: Sistemas corporativos, APIs, desktop, jogos (Unity).
-- **Performance**: Muito boa com o .NET Core (agora .NET 5/6/7).
+- **Performance**: Muito boa com o .NET Core (hoje chamado só de .NET).
 - **Ecossistema**: Robusto para apps corporativos e integração com Windows.
 - **Ideal para**: Empresas, sistemas grandes, apps Windows, jogos com Unity.
 
@@ -38,7 +38,7 @@
 - **Paradigma**: Procedural, com concorrência como destaque.
 - **Sintaxe**: Simples e enxuta, com tipagem estática.
 - **Uso comum**: Backend, APIs, sistemas distribuídos, infra (ex: Docker, Kubernetes).
-- **Performance**: Quase no nível de C — muito rápida.
+- **Performance**: Alta, próxima de Java e C#; abaixo de C e Rust em cálculo puro, por causa do coletor de lixo.
 - **Ecossistema**: Crescendo bastante, foco em performance e simplicidade.
 - **Ideal para**: Sistemas de alta performance, microserviços, DevOps.
 
@@ -50,16 +50,16 @@
 | --- | --- | --- | --- | --- |
 | Facilidade | Alta | Alta | Média | Alta |
 | Velocidade | Baixa | Baixa | Alta | Muito Alta |
-| Concorrência | Fraca | Média | Boa | Excelente |
+| Concorrência | Média | Média | Excelente | Excelente |
 | Popularidade | Média | Muito alta | Alta | Alta |
 | Web Dev | Excelente | Boa | Boa | Boa |
 | Backend API | Boa | Boa | Excelente | Excelente |
 | Data Science | Fraca | Excelente | Média | Fraca |
-| Sistemas grandes | Fraca | Média | Excelente | Boa |
+| Sistemas grandes | Média¹ | Média¹ | Excelente | Boa |
 
 ---
 
-# API Development
+## Desenvolvimento de APIs
 
 ### **1. Go (Golang)**
 
@@ -113,3 +113,91 @@
 ---
 
 ### **Resumo prático para API**:
+
+| Situação | Primeira opção |
+| --- | --- |
+| CRUD com painel, time pequeno, prazo curto | Rails ou Django |
+| API que serve um modelo de IA ou dados | FastAPI |
+| Regras complexas, integração com Microsoft | ASP.NET Core |
+| Proxy, agente de rede, CLI, muita conexão simultânea | Go |
+| O time já domina uma delas | Essa |
+
+¹ Sistemas grandes em Ruby e Python existem (Shopify, GitHub, Instagram). O que falta em checagem estática precisa vir de testes e de ferramentas como Sorbet, RBS e mypy.
+
+> As notas das tabelas são uma opinião geral, não medição. Para desempenho, meça **o seu** caso: numa API comum, o banco de dados pesa mais do que a linguagem.
+
+---
+
+## O mesmo endpoint em quatro linguagens
+
+`GET /saudacao?nome=Ana` → `{"mensagem": "Olá, Ana"}`
+
+```ruby
+# Ruby (Sinatra)
+require "sinatra"
+require "json"
+
+get "/saudacao" do
+  content_type :json
+  { mensagem: "Olá, #{params.fetch('nome', 'mundo')}" }.to_json
+end
+```
+
+```python
+# Python (FastAPI): valida e documenta sozinho em /docs
+from fastapi import FastAPI
+
+app = FastAPI()
+
+@app.get("/saudacao")
+def saudacao(nome: str = "mundo") -> dict[str, str]:
+    return {"mensagem": f"Olá, {nome}"}
+```
+
+```csharp
+// C# (ASP.NET Core Minimal API)
+var app = WebApplication.CreateBuilder(args).Build();
+app.MapGet("/saudacao", (string? nome) => new { mensagem = $"Olá, {nome ?? "mundo"}" });
+app.Run();
+```
+
+```go
+// Go (só a biblioteca padrão, Go 1.22+)
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+)
+
+func main() {
+	http.HandleFunc("GET /saudacao", func(w http.ResponseWriter, r *http.Request) {
+		nome := r.URL.Query().Get("nome")
+		if nome == "" {
+			nome = "mundo"
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"mensagem": "Olá, " + nome})
+	})
+	http.ListenAndServe(":8080", nil)
+}
+```
+
+## O que todo back-end precisa ter, em qualquer linguagem
+
+1. **Validação na borda**: recuse entrada inválida com `400` ou `422` antes de chegar à regra.
+2. **Timeout em toda chamada externa.** O padrão de muitas bibliotecas é esperar para sempre.
+3. **Consultas parametrizadas** e senhas com hash próprio para senha.
+4. **Log estruturado** com um ID por requisição.
+5. **Paginação** em toda listagem.
+6. **Migrações versionadas** do banco.
+7. **`/health`** e desligamento que termina as requisições em andamento.
+8. **Configuração por variável de ambiente**, segredos fora do repositório.
+
+## Referências
+
+- [The Twelve-Factor App](https://12factor.net/pt_br/)
+- [roadmap.sh: Backend](https://roadmap.sh/backend)
+- [MDN: HTTP](https://developer.mozilla.org/pt-BR/docs/Web/HTTP)
+- [TechEmpower: benchmarks (leia o que cada teste mede)](https://www.techempower.com/benchmarks/)
+- Veja também: [APIs](../apis/apis.md), [Rails](ruby/rails/rails.md), [FastAPI](python/fast-api/fastapi.md), [.NET](c%23/dot-net.md)

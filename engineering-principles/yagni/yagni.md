@@ -1,40 +1,51 @@
-# Guia de Princípios DRY, KISS e YAGNI
+# YAGNI (You Aren't Gonna Need It)
 
-Este guia aborda três princípios fundamentais para desenvolvimento de software eficaz: **DRY**, **KISS** e **YAGNI**, com definições, motivações, exemplos práticos e armadilhas comuns.
+Não construa algo porque *talvez* precise. Construa quando precisar de fato. Vem do Extreme Programming, de Kent Beck e Ron Jeffries.
 
----
+## Os quatro custos de antecipar
 
-## 3. YAGNI (You Aren't Gonna Need It)
+Martin Fowler separa assim o preço de uma função que ninguém pediu:
 
-**Definição**: Não implemente funcionalidades até que sejam realmente necessárias.
+1. **Construir:** o tempo gasto agora.
+2. **Atrasar:** o que era necessário saiu depois.
+3. **Carregar:** todo o resto fica mais difícil de mudar com ela ali.
+4. **Consertar:** quando a necessidade chega, costuma ser diferente do imaginado.
 
-**Motivação**:
+## Exemplo
 
-* Evita desperdício de tempo e esforço em recursos nunca usados.
-* Mantém o código focado e reduz dívidas técnicas.
+```ruby run
+# Antecipado: formatos, idioma e estratégia que ninguém usa.
+class RelatorioFlexivel
+  def initialize(formato: :csv, idioma: :pt, compressor: nil, destino: nil)
+    @formato, @idioma, @compressor, @destino = formato, idioma, compressor, destino
+  end
 
-**Como aplicar**:
+  def gerar(linhas)
+    case @formato
+    when :csv then linhas.map { |l| l.join(",") }.join("\n")
+    when :pdf, :xlsx then raise NotImplementedError # "depois a gente faz"
+    end
+  end
+end
 
-1. Priorizar requisitos reais do cliente.
-2. Escrever testes apenas para casos atuais.
-3. Refatorar quando surgir demanda nova, não antes.
+# O que foi pedido.
+def relatorio_csv(linhas) = linhas.map { |l| l.join(",") }.join("\n")
 
-**Exemplo (C#)**:
-
-```csharp
-// NÃO YAGNI: planejar recursos futuros sem necessidade
-public class Report {
-  public void GeneratePdf() { /* ... */ }
-  public void GenerateExcel() { /* ainda não usado */ }
-  public void GenerateWord()  { /* ainda não usado */ }
-}
-
-// YAGNI: implementar somente o que é requisitado
-public class Report {
-  public void GeneratePdf() { /* ... */ }
-}
+dados = [["Ana", 10]]
+p relatorio_csv(dados)                      # => "Ana,10"
+p RelatorioFlexivel.new.gerar(dados)        # => "Ana,10"
 ```
 
-**Cuidado**:
+Quando o PDF for pedido de verdade, a segunda versão é a mais fácil de mudar: não há suposições para desfazer.
 
-* Reavaliar periodicamente: às vezes antecipação mínima reduz retrabalho.
+## O que YAGNI não autoriza
+
+- **Pular testes, nomes bons e refatoração.** YAGNI só é barato porque o código é fácil de mudar.
+- **Ignorar decisões caras de reverter.** Pense antes em: formato de dados persistidos, API pública, isolamento entre clientes (*multitenancy*), segurança e trilha de auditoria.
+
+A pergunta que separa os casos: *quanto custa adicionar isto depois?* Se for quase o mesmo que agora, espere.
+
+## Referências
+
+- [Yagni (Martin Fowler)](https://martinfowler.com/bliki/Yagni.html)
+- Veja também: [KISS](../kiss/kiss.md), [DRY](../dry/dry.md)

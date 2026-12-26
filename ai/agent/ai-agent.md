@@ -22,7 +22,7 @@ Este guia aborda, em nível avançado, **Agentes de IA**: sistemas autônomos qu
 3. **Planejamento**: decomposição de tarefas em passos (Chain of Thought, Plan-and-Solve).
 4. **Execução**: uso de *tooling* (APIs, scripts, automações).
 5. **Memória**: armazenamento de contexto e histórico (vetores, DB).
-6. **Aprendizagem**: ajuste de estratégias via RLHF ou feedback.
+6. **Aprendizagem**: ajuste a partir do uso: melhorar prompts, ferramentas e exemplos com base nas falhas. (RLHF é etapa de treino do modelo, não algo que o agente faz sozinho.)
 
 ---
 
@@ -44,7 +44,7 @@ Este guia aborda, em nível avançado, **Agentes de IA**: sistemas autônomos qu
 
 ### 4.1 Chain of Thought (CoT)
 
-* Fornecer ao LLM raciocínio passo-a-passo para resolver problemas complexos.
+* Pedir que o modelo raciocine por etapas. Modelos de raciocínio atuais já fazem isso por conta própria.
 
 ### 4.2 ReAct (Reasoning + Action)
 
@@ -65,59 +65,114 @@ Este guia aborda, em nível avançado, **Agentes de IA**: sistemas autônomos qu
 | Ferramenta     | Descrição                                      |
 | -------------- | ---------------------------------------------- |
 | **LangChain**  | Framework para criação de pipelines LLM-based. |
-| **Autogen**    | Orquestra agentes conversacionais multi-LLM.   |
+| **LangGraph**  | Agentes como grafo de estados, com pausa e retomada. |
+| **SDKs dos fornecedores** | OpenAI Agents SDK, Claude Agent SDK, Google ADK. |
 | **Haystack**   | RAG & document QA com vetores e LLMs.          |
 | **LlamaIndex** | Construção de índices e queries sobre dados.   |
 | **Petals**     | Execução descentralizada de LLMs.              |
-| **ReACT**      | Biblioteca para Reason+Act agents.             |
 
 ---
 
 ## 6. Exemplos Práticos
 
-### 6.1 Agent Simples com LangChain
+### 6.1 O laço de um agente, sem framework
 
-```python
-from langchain.agents import initialize_agent, Tool
-from langchain.llms import OpenAI
+Um agente é um **laço**: o modelo pede uma ferramenta, seu código executa e devolve o resultado, até o modelo responder. Aqui o modelo é falso (um roteiro fixo), para o exemplo rodar sem API:
 
-# Definir ferramentas
-tools = [
-    Tool(name="Search", func=search_api, description="Pesquisa web"),
-    Tool(name="Calculator", func=lambda x: eval(x), description="Calculadora básica")
-]
+```python run
+import json
 
-llm = OpenAI(temperature=0)
-agent = initialize_agent(tools, llm, agent="zero-shot-react-description", verbose=True)
-result = agent.run("Qual é a raiz quadrada de 2025 e notícias sobre IA?" )
-print(result)
+def buscar_pedido(pedido_id: int) -> dict:
+    pedidos = {42: {'status': 'enviado', 'total': 129}}
+    if pedido_id not in pedidos:
+        raise ValueError(f'pedido {pedido_id} não existe')
+    return pedidos[pedido_id]
+
+FERRAMENTAS = {'buscar_pedido': buscar_pedido}
+
+def modelo_falso(mensagens):
+    """No lugar da API: devolve um pedido de ferramenta ou a resposta final."""
+    ultima = mensagens[-1]
+    if ultima['role'] == 'user':
+        return {'ferramenta': 'buscar_pedido', 'args': {'pedido_id': 41}}
+    if 'não existe' in ultima['content']:
+        return {'ferramenta': 'buscar_pedido', 'args': {'pedido_id': 42}}
+    return {'texto': 'O pedido 42 foi ' + json.loads(ultima['content'])['status'] + '.'}
+
+def rodar(pergunta, modelo, max_passos=5):
+    mensagens = [{'role': 'user', 'content': pergunta}]
+    for passo in range(1, max_passos + 1):
+        r = modelo(mensagens)
+        if 'texto' in r:
+            return f"{r['texto']} (passo {passo})"
+        try:
+            f = FERRAMENTAS[r['ferramenta']]          # só o que está na lista
+            resultado = json.dumps(f(**r['args']))
+        except Exception as e:                        # o erro volta para o modelo
+            resultado = f'erro: {e}'
+        mensagens += [{'role': 'assistant', 'content': json.dumps(r)},
+                      {'role': 'tool', 'content': resultado}]
+    return 'parei: limite de passos'
+
+print(rodar('Onde está meu pedido?', modelo_falso))
+# => O pedido 42 foi enviado. (passo 3)
+print(rodar('Oi', lambda m: {'ferramenta': 'apagar_tudo', 'args': {}}))
+# => parei: limite de passos
 ```
 
-### 6.2 Agente com Memória e RAG
+Está tudo aí: lista fechada de ferramentas, erro devolvido como texto para o modelo se corrigir e **limite de passos**. Um framework acrescenta conveniência, não mágica.
 
-```python
-from langchain.chains import RetrievalQA
-from langchain.vectorstores import FAISS
-from langchain.embeddings import OpenAIEmbeddings
-from langchain.llms import OpenAI
+### 6.2 Uma calculadora sem `eval`
 
-docs = load_docs("./knowledge_base")
-embeddings = OpenAIEmbeddings()
-db = FAISS.from_documents(docs, embeddings)
-qa = RetrievalQA.from_chain_type(
-    llm=OpenAI(),
-    chain_type="stuff",
-    retriever=db.as_retriever(k=5)
-)
-answer = qa.run("Explique os benefícios do RAG em agentes de IA.")
-print(answer)
+`eval(texto_do_modelo)` executa qualquer código Python. Interprete só o que você permite:
+
+```python run
+import ast, operator
+
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+       ast.Div: operator.truediv, ast.USub: operator.neg}
+
+def calcular(expressao: str):
+    def v(no):
+        if isinstance(no, ast.Constant) and type(no.value) in (int, float):
+            return no.value
+        if isinstance(no, ast.BinOp) and type(no.op) in OPS:
+            return OPS[type(no.op)](v(no.left), v(no.right))
+        if isinstance(no, ast.UnaryOp) and type(no.op) in OPS:
+            return OPS[type(no.op)](v(no.operand))
+        raise ValueError('expressão não permitida')
+    return v(ast.parse(expressao, mode='eval').body)
+
+print(calcular('2 * (3 + 4)'))  # => 14
+try:
+    calcular("__import__('os').system('ls')")
+except ValueError as e:
+    print(e)                    # => expressão não permitida
+```
+
+### 6.3 Descrever bem uma ferramenta
+
+O modelo só conhece a ferramenta pela descrição. Ela é parte do prompt:
+
+```json
+{
+  "name": "buscar_pedido",
+  "description": "Busca um pedido pelo número. Use quando a pessoa perguntar sobre entrega ou pagamento. Não use para produtos.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "pedido_id": { "type": "integer", "description": "Número do pedido, por exemplo 42" }
+    },
+    "required": ["pedido_id"]
+  }
+}
 ```
 
 ---
 
 ## 7. Segurança e Governança
 
-* **Guardrails**: políticas para bloquear ações perigosas (ex: `no_file_access`).
+* **Guardrails**: limites aplicados **no código** da ferramenta, não só pedidos no prompt.
 * **Rate Limiting**: evitar abusos de API e cargas altas.
 * **Verificação de Input/Output**: sanitizar entradas e avaliar outputs.
 * **Auditoria**: logs de prompts, ações executadas e resultados.
@@ -155,10 +210,59 @@ print(answer)
 3. **Monitorar custos de API**: tokens consumidos.
 4. **Fallbacks**: planos de contingência se LLM falhar.
 5. **Documentar flows**: diagramas de decisão e pipelines.
-6. **Atualizações periódicas**: retrain de embeddings e prompts.
+6. **Atualizações periódicas**: reindexar documentos e reavaliar prompts a cada troca de modelo.
 
 ---
 
 ## Conclusão
 
 Agentes de IA representam a convergência entre LLMs, tool use e sistemas orquestrados, permitindo automações sofisticadas e interações naturais. A adoção de padrões como ReAct e RAG, combinada a governança robusta e pipelines de CI/CD, é essencial para construir agentes confiáveis, eficientes e seguros.
+
+---
+
+## Fluxo fixo ou agente?
+
+| | Fluxo fixo (código decide) | Agente (modelo decide) |
+| --- | --- | --- |
+| Passos | Conhecidos | Variam conforme o caso |
+| Custo e tempo | Previsíveis | Variáveis |
+| Depurar | Fácil | Exige gravar cada passo |
+| Exemplo | Resumir → traduzir → enviar | Investigar um erro num repositório |
+
+Comece pelo fluxo fixo. Passe a agente só quando não der para escrever os passos antes.
+
+## A combinação perigosa
+
+O risco é alto quando o mesmo agente tem as três coisas:
+
+1. acesso a **dados privados**;
+2. contato com **conteúdo não confiável** (e-mail, site, ticket);
+3. um jeito de **enviar para fora** (HTTP, e-mail, link).
+
+Um texto escondido numa página pode mandar o agente vazar os dados. Pedir "ignore instruções maliciosas" não resolve. **Retire uma das três.**
+
+## Classificar ações
+
+| Tipo | Exemplo | Política |
+| --- | --- | --- |
+| Leitura | Buscar pedido | Automática |
+| Reversível | Criar rascunho | Automática, com registro |
+| Irreversível ou externa | Pagar, apagar, enviar | Aprovação de uma pessoa, mostrando os dados exatos |
+
+Dê ao agente a permissão **de quem pediu**, nunca uma conta de administrador.
+
+## Armadilhas
+
+- **Sem limite** de passos, tempo e gasto: um laço pode rodar a noite toda.
+- **Ferramentas demais**: o modelo se confunde. Poucas, com nomes claros.
+- **Resultado gigante** de ferramenta enche o contexto. Pagine e resuma.
+- **Repetir ação com efeito** depois de um timeout: use chave de idempotência.
+- **Testar só a resposta final**: verifique o **estado** (o pedido foi mesmo cancelado?).
+
+## Referências
+
+- [ReAct (2022)](https://arxiv.org/abs/2210.03629)
+- [Anthropic: Building Effective Agents](https://www.anthropic.com/engineering/building-effective-agents)
+- [Simon Willison: The lethal trifecta](https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/)
+- [OWASP: Agentic Security](https://genai.owasp.org/initiatives/agentic-security-initiative/)
+- Veja também: [LLMs](../modelo-de-linguagem/llms.md), [MCP](../../model-context-protocol/model-context-protocol.md)

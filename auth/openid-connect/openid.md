@@ -23,7 +23,7 @@ Este guia aborda, em nível avançado, o **OpenID Connect (OIDC)** — uma camad
 ## 2. Componentes Principais
 
 * **Relying Party (RP)**: aplicação cliente que confia no provedor OIDC.
-* **OpenID Provider (OP)**: servidor de autorização que implementa OIDC (ex: Keycloak, Auth0, Azure AD).
+* **OpenID Provider (OP)**: servidor de autorização que implementa OIDC (ex: Keycloak, Auth0, Microsoft Entra ID).
 * **Discovery Endpoint**: `/.well-known/openid-configuration` fornece metadados do OP.
 * **Authorization Endpoint**: inicia fluxo de autorização.
 * **Token Endpoint**: troca código por tokens.
@@ -65,7 +65,7 @@ Este guia aborda, em nível avançado, o **OpenID Connect (OIDC)** — uma camad
 ### 3.2 Hybrid Flow
 
 * Combina código e tokens flow: `response_type=code id_token token`.
-* Permite obter tokens sem chamada a `/token`, mas menos recomendado.
+* Entrega parte dos tokens já no redirect, antes da chamada a `/token`. Raro hoje; prefira Code + PKCE.
 
 ### 3.3 Implicit Flow *\[Depreciado]*
 
@@ -137,12 +137,12 @@ Este guia aborda, em nível avançado, o **OpenID Connect (OIDC)** — uma camad
 1. **Instalar Keycloak** via Docker:
 
    ```bash
-   docker run -p 8080:8080 -e KEYCLOAK_USER=admin -e KEYCLOAK_PASSWORD=admin quay.io/keycloak/keycloak:latest start-dev
+   docker run -p 8080:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin quay.io/keycloak/keycloak:latest start-dev
    ```
 2. **Criar Realm** e **Client** no Console Admin.
 3. **Configurar Client**:
 
-   * Access Type: `confidential` para apps server-side (com client secret), `public` para SPAs.
+   * **Client authentication** ligado para apps com backend (cliente confidencial, com secret); desligado para SPAs (cliente público, com PKCE).
    * Valid Redirect URIs.
    * Scopes: `openid`, `profile`, `email`.
 4. **Endpoints** disponíveis:
@@ -190,14 +190,14 @@ app.MapGet("/secure", [Authorize] () => Results.Ok("Olá, usuário autenticado!"
 
 ---
 
-## 9. Exemplo de Cliente OIDC em React (OIDC-client)
+## 9. Exemplo de Cliente OIDC em React (oidc-client-ts)
 
 ```bash
-npm install oidc-client
+npm install oidc-client-ts
 ```
 
 ```js
-import { UserManager } from 'oidc-client';
+import { UserManager } from 'oidc-client-ts';
 
 const config = {
   authority: 'https://auth.example.com/realms/demo',
@@ -223,9 +223,9 @@ userManager.signinRedirectCallback().then(user => {
 
 ## 10. Integração com OpenID Connect Profiles
 
-* **OIDC Discovery** em clientes: `userManager.getSettings()` usa discovery.
+* **OIDC Discovery** em clientes: basta informar o `authority`; a biblioteca lê `/.well-known/openid-configuration`.
 * **Dynamic Client Registration** (RFC 7591) para registrar clientes em runtime.
-* **Back-Channel Logout** (RFC 7009) e **Front-Channel Logout** (OIDC RP-Initiated Logout).
+* **Logout**: há três especificações separadas da OpenID Foundation: RP-Initiated, Front-Channel e Back-Channel Logout. (A RFC 7009 trata de outra coisa: revogação de token.)
 
 ---
 
@@ -240,3 +240,59 @@ userManager.signinRedirectCallback().then(user => {
 ## 12. Conclusão
 
 OpenID Connect é o padrão de autenticação federada para aplicações modernas, oferecendo um protocolo leve, extensível e seguro para login único e gerenciamento de identidade. Dominar seus fluxos, endpoints e práticas de segurança garante integrações consistentes e proteções robustas em arquiteturas distribuídas.
+
+---
+
+## Exemplo executável: validar as claims do ID Token
+
+A assinatura é verificada pela biblioteca com a chave do JWKS. Depois dela ainda faltam estas checagens, e esquecer uma é um erro clássico:
+
+```python run
+def validar(claims, issuer, client_id, nonce, agora, folga=60):
+    aud = claims['aud'] if isinstance(claims['aud'], list) else [claims['aud']]
+    if claims['iss'] != issuer:
+        return 'issuer errado'
+    if client_id not in aud:
+        return 'token de outro cliente'
+    if len(aud) > 1 and claims.get('azp') != client_id:
+        return 'azp errado'
+    if agora > claims['exp'] + folga:
+        return 'expirado'
+    if claims.get('nonce') != nonce:
+        return 'nonce errado (replay)'
+    return 'ok: ' + claims['sub']
+
+base = {'iss': 'https://auth.example.com', 'sub': 'u42', 'aud': 'loja',
+        'exp': 2000, 'nonce': 'n1'}
+args = ('https://auth.example.com', 'loja', 'n1', 1500)
+
+print(validar(base, *args))                      # => ok: u42
+print(validar({**base, 'aud': 'outro'}, *args))  # => token de outro cliente
+print(validar({**base, 'exp': 1000}, *args))     # => expirado
+print(validar({**base, 'nonce': 'n0'}, *args))   # => nonce errado (replay)
+```
+
+## ID token x access token
+
+| | ID token | Access token |
+| --- | --- | --- |
+| Responde | Quem fez login, quando e como | O que pode ser acessado |
+| Destinatário (`aud`) | A aplicação cliente | A API |
+| Formato | Sempre JWT | JWT ou opaco |
+| Enviar para a API? | Não | Sim, em `Authorization: Bearer` |
+
+## Armadilhas
+
+- **Identificar o usuário pelo e-mail.** E-mail muda e pode ser reatribuído. A chave estável é o par `iss` + `sub`.
+- **Confiar em e-mail não verificado**: confira `email_verified` antes de vincular a uma conta existente.
+- **Usar o ID token para chamar APIs**: ele é destinado ao cliente.
+- **Guardar tokens em `localStorage`** numa SPA: qualquer XSS lê. Um backend que mantém os tokens e entrega um cookie `HttpOnly` (padrão BFF) reduz esse risco.
+- **Decodificar em vez de verificar**: colar em jwt.io mostra o conteúdo, não prova a assinatura. Não cole tokens de produção em sites.
+
+## Referências
+
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [OpenID Connect Discovery 1.0](https://openid.net/specs/openid-connect-discovery-1_0.html)
+- [Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html)
+- [Keycloak: documentação](https://www.keycloak.org/documentation)
+- Veja também: [OAuth 2.0](../oauth2/oauth2.md), [JWT](../jwt/jwt.md), [SSO](../sso/sso.md)

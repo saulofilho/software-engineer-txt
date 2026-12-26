@@ -1,11 +1,17 @@
-// DTO para representar dados de um usuário
-public class UserDTO {
-    private Long id;
-    private String name;
-    private String email;
+// DTO para representar dados de um usuário.
+// Um record (Java 16+) já traz construtor, getters, equals, hashCode e toString.
+public record UserDTO(Long id, String name, String email) {
 
-    // Getters e setters
+    // Validação de formato na criação; regra de negócio fica no domínio.
+    public UserDTO {
+        if (email == null || !email.contains("@")) {
+            throw new IllegalArgumentException("e-mail inválido");
+        }
+    }
+
+    // Em uma API REST, o servidor devolve o UserDTO em vez da entidade completa,
+    // para não expor campos internos (senha, papéis).
+    public static void main(String[] args) {
+        System.out.println(new UserDTO(1L, "Ana", "ana@example.com"));
+    }
 }
-
-// Em uma API REST, o servidor pode retornar um UserDTO
-// ao invés de uma entidade completa, para economizar dados

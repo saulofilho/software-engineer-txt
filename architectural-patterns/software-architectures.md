@@ -19,14 +19,14 @@
 ### **3. Arquitetura Orientada a Serviços (SOA - Service-Oriented Architecture)**
 
 - Organiza o software como um conjunto de serviços reutilizáveis.
-- Comunicação via mensagens padronizadas (SOAP, XML, etc.).
+- Comunicação por contratos padronizados (na época, quase sempre SOAP e XML).
 
 ---
 
 ### **4. Microservices**
 
 - Divide a aplicação em serviços pequenos, independentes, que se comunicam via APIs.
-- Escalável, modular e ideal para DevOps e CI/CD.
+- Cada serviço tem seu banco e seu deploy. **Exige** CI/CD e observabilidade maduros.
 
 ---
 
@@ -47,7 +47,7 @@
 ### **7. Serverless**
 
 - Código executado em funções independentes (FaaS).
-- Escalável e com baixo custo operacional (ex: AWS Lambda, Azure Functions).
+- Escala sozinho e cobra pelo uso; em carga alta e constante pode sair mais caro que servidores (ex: AWS Lambda, Azure Functions).
 
 ---
 
@@ -168,4 +168,54 @@
 
 ---
 
-Se quiser, posso gerar um **PDF visual** com essas tabelas, ou adaptar ainda mais para um cenário específico que você esteja desenvolvendo (tipo: "quero lançar um app fintech com backend escalável"). Quer que eu monte o PDF ou adaptar pra algum projeto teu?
+## Estilos em níveis diferentes
+
+A lista mistura decisões que **se combinam**:
+
+| Pergunta | Opções |
+| --- | --- |
+| Quantas peças vão para produção? | Monólito, monólito modular, microsserviços, serverless |
+| Como as peças conversam? | Chamada direta, HTTP/gRPC, eventos, barramento |
+| Como o código de cada peça se organiza? | Camadas, hexagonal, clean |
+
+Um monólito com arquitetura hexagonal que publica eventos é uma combinação perfeitamente normal.
+
+## Monólito modular: o meio do caminho que faltava
+
+Um só deploy, mas módulos com fronteira: cada um expõe uma API interna e **não** lê as tabelas do outro. Dá para impor a regra com ferramenta (Packwerk em Ruby, ArchUnit em Java, import-linter em Python). Se um dia um módulo precisar sair, a fronteira já existe.
+
+## Exemplo executável: o custo escondido de dividir
+
+```python run
+def cadeia(servicos, disponibilidade=0.999, latencia_ms=20):
+    return f'{disponibilidade ** servicos:.2%}, {servicos * latencia_ms} ms'
+
+print(cadeia(1))   # => 99.90%, 20 ms
+print(cadeia(10))  # => 99.00%, 200 ms
+```
+
+Dez serviços em série: dez vezes mais tempo fora do ar e dez vezes a latência.
+
+## Quando sair do monólito
+
+Bons motivos: times diferentes se atrapalham no mesmo deploy; uma parte precisa escalar ou falhar isolada; uma parte exige outra tecnologia. Maus motivos: o código está bagunçado (a bagunça vai junto, agora com rede no meio) ou "a Netflix faz".
+
+## Registrar a decisão (ADR)
+
+```markdown
+# ADR 007: Pagamentos em serviço separado
+Status: aceita (2026-12-01)
+Contexto: auditoria PCI cobre hoje o sistema inteiro.
+Decisão: isolar pagamentos, com API síncrona e eventos.
+Consequências: + auditoria menor; - um deploy a mais; - consistência eventual nos relatórios.
+```
+
+Uma página por decisão, dentro do repositório. Daqui a dois anos, o "por quê" é o que ninguém lembra.
+
+## Referências
+
+- [Martin Fowler: Software Architecture Guide](https://martinfowler.com/architecture/)
+- [Martin Fowler: MonolithFirst](https://martinfowler.com/bliki/MonolithFirst.html)
+- [Azure: estilos de arquitetura](https://learn.microsoft.com/pt-br/azure/architecture/guide/architecture-styles/)
+- [ADR: Architecture Decision Records](https://adr.github.io/)
+- Veja também: [Arquiteturas no Rails](architectures.md), [System design](../system-design/system-design.md)

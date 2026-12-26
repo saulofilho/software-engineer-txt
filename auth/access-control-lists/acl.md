@@ -18,8 +18,8 @@ Este guia aborda, em nível avançado, o conceito de **Access Control Lists (ACL
 
 | Modelo              | Descrição                                                                        |
 | ------------------- | -------------------------------------------------------------------------------- |
-| **Tipo-List**       | ACLs por recurso, listando entradas (usuário/grupo → permissões).                |
-| **Role-Based**      | ACLs baseadas em papéis (roles) e atributos (ABAC); mapeia roles a permissões.   |
+| **ACL por recurso** | Cada recurso lista quem pode o quê (usuário/grupo → permissões).                 |
+| **RBAC**            | Permissões vão para papéis; usuários recebem papéis. Alternativa à ACL pura.     |
 | **Network ACL**     | Firewall ou router ACLs: regras de permit/deny baseadas em IP, porta, protocolo. |
 | **Application ACL** | ACLs em aplicações (RBAC/ABAC), definindo acesso a endpoints ou operações.       |
 
@@ -98,7 +98,6 @@ Este guia aborda, em nível avançado, o conceito de **Access Control Lists (ACL
   ```sql
   CREATE USER 'alice'@'%' IDENTIFIED BY 'pass';
   GRANT SELECT, INSERT ON mydb.* TO 'alice'@'%';
-  FLUSH PRIVILEGES;
   ```
 * **INFORMATION\_SCHEMA**: tabelas `USER_PRIVILEGES`, `SCHEMA_PRIVILEGES`.
 
@@ -114,7 +113,9 @@ Este guia aborda, em nível avançado, o conceito de **Access Control Lists (ACL
 
   ```sql
   ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
-  CREATE POLICY owner_policy ON orders FOR SELECT USING (owner_id = current_user_id());
+  CREATE POLICY owner_policy ON orders FOR SELECT USING (
+    owner_id = current_setting('app.user_id')::bigint  -- definido pela aplicação a cada transação
+  );
   ```
 
 ---
@@ -129,7 +130,7 @@ Este guia aborda, em nível avançado, o conceito de **Access Control Lists (ACL
   ```js
   function authorize(requiredRole) {
     return (req, res, next) => {
-      const roles = req.user.roles;
+      const roles = req.user?.roles ?? [];
       if (!roles.includes(requiredRole)) return res.status(403).send('Forbidden');
       next();
     };
@@ -144,9 +145,10 @@ Este guia aborda, em nível avançado, o conceito de **Access Control Lists (ACL
   ```rego
   package httpapi.authz
 
-  default allow = false
-  allow {
-    input.user == resource.owner
+  default allow := false
+
+  allow if {
+    input.user == input.resource.owner
     input.action == "read"
   }
   ```
@@ -160,7 +162,7 @@ Este guia aborda, em nível avançado, o conceito de **Access Control Lists (ACL
 
 ## 7. Ferramentas de Gerenciamento de ACL
 
-* **LDAP**: atributos `acl` e `accessControlAttribute`.
+* **LDAP**: cada servidor tem o seu formato; no OpenLDAP, as regras ficam em `olcAccess`.
 * **Keycloak**: Admin UI para definir roles, grupos e mappers.
 * **AWS IAM**: policies JSON para recursos AWS.
 * **Kubernetes RBAC**: `ClusterRole`, `RoleBinding`:
@@ -207,3 +209,55 @@ Este guia aborda, em nível avançado, o conceito de **Access Control Lists (ACL
 ## 9. Conclusão
 
 ACLs são fundamentais para controle granular de acesso em múltiplos domínios: sistemas de arquivos, redes, bancos e aplicações. Seguir modelos de menor privilégio, revisar periodicamente e automatizar definições garante segurança consistente e compliance.
+
+---
+
+## Exemplo executável: ACL com negação explícita
+
+```python run
+ACL = {
+    'relatorio.pdf': [
+        ('allow', 'grupo:financeiro', {'ler', 'editar'}),
+        ('deny',  'user:bruno',       {'editar'}),
+        ('allow', 'user:carla',       {'ler'}),
+    ],
+}
+GRUPOS = {'ana': {'financeiro'}, 'bruno': {'financeiro'}, 'carla': set()}
+
+def pode(usuario, acao, recurso):
+    quem = {f'user:{usuario}'} | {f'grupo:{g}' for g in GRUPOS.get(usuario, ())}
+    efeitos = {efeito for efeito, alvo, acoes in ACL.get(recurso, [])
+               if alvo in quem and acao in acoes}
+    return 'allow' in efeitos and 'deny' not in efeitos  # sem regra = negado
+
+print(pode('ana', 'editar', 'relatorio.pdf'))    # => True
+print(pode('bruno', 'editar', 'relatorio.pdf'))  # => False
+print(pode('bruno', 'ler', 'relatorio.pdf'))     # => True
+print(pode('davi', 'ler', 'relatorio.pdf'))      # => False
+```
+
+Duas regras fazem o trabalho: **negar por padrão** e **negação vence permissão**. O IAM da AWS avalia assim. Nem todo sistema segue isso: iptables e ACLs de roteador param na **primeira** regra que casa, então lá a ordem importa.
+
+## ACL, RBAC ou ABAC?
+
+| Modelo | A pergunta que ele responde | Bom quando |
+| --- | --- | --- |
+| ACL | Quem pode mexer **neste** objeto? | Compartilhamento por item (arquivos, documentos) |
+| RBAC | O que **este papel** pode fazer? | Cargos estáveis, poucos papéis |
+| ABAC | Os **atributos** permitem? | Regras com contexto (horário, filial, dono) |
+
+## Armadilhas
+
+- **Checar o papel e esquecer o dono** (IDOR/BOLA): `/pedidos/123` exige login, mas responde o pedido de qualquer pessoa. Filtre pelo dono na própria consulta.
+- **Esconder o botão na tela e não checar no servidor.**
+- **Explosão de papéis** no RBAC (`editor_sp_noite`): sinal de que faltam atributos.
+- **`403` ou `404`?** Se a existência do recurso já é informação sensível, responda `404`.
+- **RLS no PostgreSQL**: o dono da tabela e superusuários ignoram as políticas, a menos que você use `FORCE ROW LEVEL SECURITY` (que vale para o dono, não para superusuários).
+
+## Referências
+
+- [OWASP: Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+- [PostgreSQL: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
+- [Open Policy Agent: Policy Language](https://www.openpolicyagent.org/docs/policy-language)
+- [Kubernetes: RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/)
+- [`acl(5)`: ACLs POSIX no Linux](https://man7.org/linux/man-pages/man5/acl.5.html)

@@ -10,7 +10,7 @@ O **Redmine** é um sistema open source de gerenciamento de projetos desenvolvid
 
 * **Gerenciamento de Múltiplos Projetos e Subprojetos**
 * **Rastreamento de Problemas (Issues/Tasks)**
-* **Controle de Versão Integrado**: suporte a SVN, Git, Mercurial, CVS, Bazaar.
+* **Controle de Versão Integrado**: Git, Subversion, Mercurial, entre outros.
 * **Wiki e Fórum por Projeto**
 * **Controle de Tempo** com registro de horas trabalhadas
 * **Gantt Chart e Calendário** para visualização de cronogramas
@@ -26,9 +26,9 @@ Em produção, normalmente é implantado em servidores Linux/Unix com bancos Pos
 
 Para instalar o Redmine, os requisitos mínimos recomendados são:
 
-* **Sistema Operacional**: Linux (Debian/Ubuntu, CentOS), macOS ou Windows (não recomendado em produção).
-* **Ruby**: versão 2.7.x ou 3.x (ver site oficial para compatibilidade com versão Redmine).
-* **Ruby on Rails**: versão compatível (ex: Rails 6.x para Redmine 4.x).
+* **Sistema Operacional**: Linux (Debian, Ubuntu, RHEL e compatíveis), macOS ou Windows (não recomendado em produção).
+* **Ruby**: 3.2, 3.3 ou 3.4 para o Redmine 6.1.
+* **Rails**: 7.2 no Redmine 6.1; o Bundler instala a versão certa. Confira a [tabela oficial](https://www.redmine.org/projects/redmine/wiki/RedmineInstall) antes.
 * **Banco de Dados**: PostgreSQL (recomendado) ou MySQL/MariaDB.
 * **Servidor Web**: Passenger (Phusion Passenger) ou Puma + Nginx/Apache.
 * **Gems** adicionais: bundler, imagemagick para miniaturas de anexos.
@@ -39,31 +39,20 @@ Para instalar o Redmine, os requisitos mínimos recomendados são:
 
 ### 3.1 Preparando o Ambiente Ruby
 
-1. **Instalar RVM ou rbenv** para gerenciar versões Ruby:
-
-   ```bash
-   # Exemplo com RVM
-   ```
-
-gpg --keyserver hkp\://pool.sks-keyservers.net --recv-keys 409B6B1796C275462A1703113804BB82D39DC0E3
-\curl -sSL [https://get.rvm.io](https://get.rvm.io) | bash -s stable --ruby
-source \~/.rvm/scripts/rvm
-rvm install 2.7.6
-rvm use 2.7.6 --default
-
-````
-
-2. **Instalar Bundler**:
 ```bash
+# Com rbenv. Escolha uma versão aceita pelo Redmine (tabela da seção 2)
+rbenv install -l
+rbenv install <versao>
+rbenv local <versao>
 gem install bundler
-````
+```
 
 ### 3.2 Clonar Repositório do Redmine
 
 ```bash
-# Versão estável 4.2.x (exemplo)
+# Ramo estável atual
 cd /opt
-sudo git clone -b 4.2-stable https://github.com/redmine/redmine.git
+sudo git clone -b 6.1-stable https://github.com/redmine/redmine.git
 sudo chown -R deploy:deploy redmine
 cd redmine
 ```
@@ -103,10 +92,11 @@ cd redmine
 ```bash
 cd /opt/redmine
 gem install bundler
-bundle install --without development test
+bundle config set --local without "development test"
+bundle install
 ```
 
-* `--without development test` exclui gems de desenvolvimento/teste em produção.
+* `without` exclui gems de desenvolvimento/teste em produção.
 
 ### 3.5 Gerar Secret Token e Inicializar Banco
 
@@ -120,44 +110,22 @@ RAILS_ENV=production bundle exec rake redmine:load_default_data
 
 ### 3.6 Configurar Servidor Web (Nginx + Passenger)
 
-1. **Instalar Passenger + Nginx** (Ubuntu/Debian):
+1. **Instalar**: siga o [guia do Passenger](https://www.phusionpassenger.com/docs/advanced_guides/install_and_upgrade/nginx/install/oss/) para a sua distribuição (pacote `libnginx-mod-http-passenger`).
 
-   ```bash
-   # Instalar dependências
+2. **Virtual host** em `/etc/nginx/sites-available/redmine`:
+
+   ```nginx
+   server {
+       listen 80;
+       server_name redmine.example.com;
+       root /opt/redmine/public;   # só public/ fica exposto
+       passenger_enabled on;
+       passenger_app_env production;
+       client_max_body_size 20m;   # igual ao limite de anexo do Redmine
+   }
    ```
 
-gem install passenger
-apt install libnginx-mod-http-passenger nginx
-
-# Habilitar Passenger no Nginx
-
-sudo vi /etc/nginx/nginx.conf
-
-# Verificar se a diretiva passenger\_root está presente
-
-````
-
-2. **Configurar Virtual Host** em `/etc/nginx/sites-available/redmine`:
-```nginx
-upstream redmine {
-    server unix:/opt/redmine/tmp/sockets/passenger_redmine.sock;
-}
-
-server {
-    listen 80;
-    server_name redmine.example.com;
-    passenger_enabled on;
-    passenger_app_env production;
-    root /opt/redmine/public;
-
-    access_log /var/log/nginx/redmine.access.log;
-    error_log /var/log/nginx/redmine.error.log;
-
-    location ~ ^/(\.svn|\.git) {
-        deny all;
-    }
-}
-````
+   Depois, ponha HTTPS (por exemplo com o Certbot).
 
 3. **Habilitar e reiniciar Nginx**:
 
@@ -227,12 +195,12 @@ production:
 * **Repositórios**: Git, SVN, Mercurial, CVS etc. configurados em `Settings → Repositories`.
 * **Exibição de Código**: cliques em arquivos permitem visualizar conteúdo e histórico.
 * **Diff e Blame** para alterações.
-* **Repositório Externo**: pode apontar para repositório remoto (Git via SSH).
+* **Repositório Externo**: o Git precisa de um clone **local** (`git clone --mirror`), atualizado por cron ou webhook.
 
 ### 5.4 Wiki e Documentação
 
 * **Wiki por Projeto**: páginas wiki que podem ser hierarquizadas.
-* **Markup**: utiliza Markdown, Textile, BBCode, reStructuredText, entre outros.
+* **Markup**: CommonMark (Markdown) ou Textile, escolhido para a instalação toda.
 * **Histórico de Versão e Diferenças** de cada página.
 * **Proteção de Páginas**: restringir edição por função de usuário.
 
@@ -278,8 +246,8 @@ Acesso como administrador para:
 
 ### 6.2 Temas e Layout
 
-* **Temas Padrão**: Redmine inclui temas claros e escuros.
-* **Criação de Temas Customizados**: criar diretório `public/themes/<nome_tema>` com arquivos CSS, imagens e templates parciais (layouts).
+* **Temas Padrão**: vêm alguns, como *Alternate* e *Classic*. A pasta é `themes/` desde o Redmine 6 (antes, `public/themes/`).
+* **Criação de Temas Customizados**: criar diretório `themes/<nome_tema>` com arquivos CSS, imagens e templates parciais (layouts).
 * **Seleção de Tema**: em `Administration → Settings → Display → Theme` ou permissão por usuário.
 
 ### 6.3 Campos Personalizados (Custom Fields)
@@ -296,28 +264,26 @@ Acesso como administrador para:
 
 ### 6.5 Plugins e Extensões
 
-1. **Instalar Plugin**:
+1. **Instalar Plugin** (faça backup antes):
 
    ```bash
-   cd /opt/redmine/plugins
-   git clone <repo-do-plugin> plugin_name
    cd /opt/redmine
+   git clone <repo-do-plugin> plugins/plugin_name
+   bundle install
+   RAILS_ENV=production bundle exec rake redmine:plugins:migrate
    ```
 
-gem install bundler
-bundle install
-RAILS\_ENV=production bundle exec rake redmine\:plugins\:migrate
-
-````
 2. **Plugins Populares**:
    - **Redmine Agile**: visão de quadro Kanban/Scrum.  
    - **Redmine Checklists**: permite adicionar checklists em issues.  
-   - **Redmine LDAP Auth**: autenticação via LDAP/AD.  
+   - LDAP/AD **não** precisa de plugin: é nativo, em `Administration → LDAP authentication`.
    - **Redmine CRM**: funcionalidades de CRM (contatos, empresas).  
-3. **Remover Plugin**: remover pasta do plugin, depois:
+3. **Remover Plugin**: desfaça as migrações **antes** de apagar a pasta:
+
    ```bash
    RAILS_ENV=production bundle exec rake redmine:plugins:migrate NAME=plugin_name VERSION=0
-````
+   rm -r plugins/plugin_name
+   ```
 
 4. **Atualizar Plugins**: executar `bundle install` e `rake redmine:plugins:migrate` após atualizar código.
 
@@ -346,7 +312,7 @@ RAILS\_ENV=production bundle exec rake redmine\:plugins\:migrate
 
 ```bash
 cd /opt/redmine
-tar czvf redmine_files_backup.tar.gz files/ plugins/ public/themes/
+tar czvf redmine_files_backup.tar.gz files/ plugins/ themes/
 ```
 
 ### 7.3 Restauração
@@ -357,14 +323,12 @@ tar czvf redmine_files_backup.tar.gz files/ plugins/ public/themes/
    psql -U redmine_user redmine_db < redmine_db_backup.sql  # PostgreSQL
    mysql -u redmine_user -p redmine_db < redmine_db_backup.sql  # MySQL
    ```
-2. **Arquivos**: descompactar em `/opt/redmine`:
+2. **Arquivos**:
 
    ```bash
+   tar xzvf redmine_files_backup.tar.gz -C /opt/redmine
    ```
 
-tar xzvf redmine\_files\_backup.tar.gz -C /opt/redmine
-
-````
 3. **Permissões**: ajustar proprietário e permissões conforme seção de instalação.
 
 ---
@@ -381,29 +345,30 @@ Redmine oferece uma API RESTful para interagir programaticamente com recursos:
 
 | Recurso          | Método HTTP | Exemplo de URL                                      | Descrição                          |
 | ---------------- | ----------- | --------------------------------------------------- | ---------------------------------- |
-| Listar Projects  | GET         | `/projects.json?key=API_TOKEN`                      | Retorna lista de projetos          |
-| Criar Issue      | POST        | `/issues.json?key=API_TOKEN`                        | Cria nova issue (payload JSON)     |
-| Atualizar Issue  | PUT         | `/issues/123.json?key=API_TOKEN`                    | Atualiza issue com ID 123          |
-| Obter Usuário    | GET         | `/users/5.json?key=API_TOKEN`                       | Retorna dados do usuário 5         |
+| Listar Projects  | GET         | `/projects.json`                      | Retorna lista de projetos          |
+| Criar Issue      | POST        | `/issues.json`                        | Cria nova issue (payload JSON)     |
+| Atualizar Issue  | PUT         | `/issues/123.json`                    | Atualiza issue com ID 123          |
+| Obter Usuário    | GET         | `/users/5.json`                       | Retorna dados do usuário 5         |
 
 #### 8.1.2 Exemplo de Requisição com cURL
 
 ```bash
-# Obter lista de projetos
-curl -H "Content-Type: application/json" \
-  -u username:password \
+# Obter lista de projetos (a chave vem de uma variável, não do histórico do shell)
+curl -H "X-Redmine-API-Key: $REDMINE_API_KEY" \
   https://redmine.example.com/projects.json
 # Criar issue
 echo '{"issue": {"project_id": 1, "subject": "Bug encontrado", "description": "Descrição detalhada"}}' \
 | curl -H "Content-Type: application/json" \
-     -H "X-Redmine-API-Key: API_TOKEN" \
+     -H "X-Redmine-API-Key: $REDMINE_API_KEY" \
      -d @- \
      -X POST https://redmine.example.com/issues.json
-````
+```
+
+> Passe a chave no cabeçalho. Em `?key=`, ela fica nos logs do servidor e do proxy.
 
 ### 8.2 Integração com GIT/Webhook de SCM
 
-* **Configurar Repositório no Redmine**: em `Settings → Repository`, escolha `Git` e forneça URL ou caminho local.
+* **Configurar Repositório no Redmine**: em `Settings → Repository`, escolha `Git` e informe o caminho do clone local.
 * **Hooks de Commit**: para registrar mensagens de commit como comentários de issue, inclua palavras-chave como `refs #123` no commit.
 * **Automatic Revision Linking**: habilitar em `Administration → Settings → Repository` (`Display revision author and date` e `Display commit messages`).
 
@@ -411,25 +376,26 @@ echo '{"issue": {"project_id": 1, "subject": "Bug encontrado", "description": "D
 
 ## 9. Tarefas Agendadas e Cron
 
-* **Agendamento de Tarefas**: o Redmine utiliza tarefas Rake para operações como limpeza de sessões e envio de emails pendentes.
-
 ```bash
-# Enviar notificações pendentes
-cd /opt/redmine
-RAILS_ENV=production bundle exec rake redmine:email:send_them_pending
+bundle exec rake -T redmine     # lista as tarefas que existem na sua versão
 
-# Limpar sessões expiradas
-env RAILS_ENV=production bundle exec rake db:session:trim
+# Lembrete por e-mail das tarefas que vencem em até 7 dias
+bundle exec rake redmine:send_reminders days=7 RAILS_ENV="production"
+
+# Limpeza: anexos órfãos e tokens vencidos
+bundle exec rake redmine:attachments:prune RAILS_ENV=production
+bundle exec rake redmine:tokens:prune RAILS_ENV=production
 ```
 
-* **Configurar Cron** (exemplo `/etc/cron.d/redmine`):
+Exemplo de `/etc/cron.d/redmine`:
 
-  ```cron
-  # Envia emails pendentes a cada 5 minutos
-  */5 * * * * deploy /usr/local/rbenv/shims/bundle exec rake -f /opt/redmine/Rakefile redmine:email:send_them_pending RAILS_ENV=production
-  # Limpa sessões todo dia à meia-noite
-  0 0 * * * deploy /usr/local/rbenv/shims/bundle exec rake -f /opt/redmine/Rakefile db:session:trim RAILS_ENV=production
-  ```
+```cron
+0 7 * * 1-5 deploy cd /opt/redmine && bundle exec rake redmine:send_reminders days=7 RAILS_ENV=production
+0 3 * * 0   deploy cd /opt/redmine && bundle exec rake redmine:attachments:prune RAILS_ENV=production
+```
+
+* As notificações comuns saem na hora, sem cron.
+* Para criar tarefas a partir de e-mails recebidos, existe `redmine:email:receive_imap`.
 
 ---
 
@@ -475,7 +441,7 @@ env RAILS_ENV=production bundle exec rake db:session:trim
 ### 11.1 Backup Completo
 
 * **Banco de Dados**: siga instruções da seção 7.
-* **Arquivos de Anexos e Tema**: faça tar.gz de `files/`, `public/themes/` e `plugins/`.
+* **Arquivos de Anexos e Tema**: faça tar.gz de `files/`, `themes/` e `plugins/`.
 * **Configurações**: backup de `config/database.yml`, `configuration.yml`, `settings.yml`, `repositories/`.
 
 ### 11.2 Atualização de Versão
@@ -492,13 +458,14 @@ env RAILS_ENV=production bundle exec rake db:session:trim
    ```bash
    cd /opt/redmine
    git fetch
-   git checkout 4.2-stable  # ou versão desejada
+   git checkout 6.1-stable  # ou versão desejada
    git submodule update --init --recursive
    ```
 4. **Atualizar Gems**:
 
    ```bash
-   bundle install --without development test
+   bundle config set --local without "development test"
+bundle install
    ```
 5. **Executar Migrações**:
 
@@ -627,3 +594,117 @@ RAILS_ENV=production bundle exec rake tmp:cache:clear
 ## 16. Conclusão
 
 O Redmine é uma poderosa ferramenta de gerenciamento de projetos e rastreamento de problemas, adequada para equipes que precisam de controle colaborativo e extensibilidade via plugins. Dominando configuração, personalização e operações, é possível criar um ambiente robusto e seguro, alinhado às necessidades do time de desenvolvimento e gerenciamento.
+
+---
+
+## Subir para testar em um minuto
+
+```yaml
+# compose.yml
+services:
+  redmine:
+    image: redmine:6.1
+    ports: ["3000:3000"]
+    environment:
+      REDMINE_DB_POSTGRES: db
+      REDMINE_DB_PASSWORD: ${DB_PASSWORD}
+    volumes: ["files:/usr/src/redmine/files"]
+    depends_on: [db]
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes: ["pg:/var/lib/postgresql/data"]
+volumes: { files: {}, pg: {} }
+```
+
+O primeiro acesso é `admin` / `admin`; o Redmine obriga a trocar a senha.
+
+## Cliente da API em Ruby puro
+
+```ruby
+require "json"
+require "net/http"
+
+class RedmineClient
+  Error = Class.new(StandardError)
+
+  def initialize(url:, key:)
+    @base, @key = URI(url), key
+  end
+
+  # A API devolve no máximo 100 por página
+  def issues(**filters)
+    return to_enum(:issues, **filters) unless block_given?
+
+    offset = 0
+    loop do
+      page = get("/issues.json", filters.merge(limit: 100, offset: offset))
+      page["issues"].each { |i| yield i }
+      offset += 100
+      break if offset >= page["total_count"]
+    end
+  end
+
+  private
+
+  def get(path, params)
+    uri = @base.dup
+    uri.path = path
+    uri.query = URI.encode_www_form(params)
+    req = Net::HTTP::Get.new(uri, "X-Redmine-API-Key" => @key)
+    res = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
+                          open_timeout: 5, read_timeout: 15) { |http| http.request(req) }
+    raise Error, "HTTP #{res.code}" unless res.is_a?(Net::HTTPSuccess)
+
+    JSON.parse(res.body)
+  end
+end
+
+client = RedmineClient.new(url: ENV.fetch("REDMINE_URL"), key: ENV.fetch("REDMINE_API_KEY"))
+client.issues(project_id: "app", status_id: "open", sort: "due_date").first(10).each do |i|
+  puts "##{i['id']} #{i['subject']}"
+end
+```
+
+A API REST vem desligada: ative em `Administration → Settings → API`.
+
+## Um plugin mínimo
+
+```ruby
+# plugins/hello/init.rb
+Redmine::Plugin.register :hello do
+  name "Hello"
+  author "Time de Plataforma"
+  version "0.1.0"
+  requires_redmine version_or_higher: "6.0"
+  permission :view_hello, { hello: [:index] }
+  menu :project_menu, :hello, { controller: "hello", action: "index" }, param: :project_id
+end
+
+# plugins/hello/config/routes.rb
+get "projects/:project_id/hello", to: "hello#index"
+
+# plugins/hello/app/controllers/hello_controller.rb
+class HelloController < ApplicationController
+  before_action :find_project_by_project_id, :authorize
+
+  def index
+    @open = @project.issues.visible.open.count # visible respeita a permissão de quem vê
+  end
+end
+```
+
+## Armadilhas
+
+- **Atualizar sem testar os plugins**: são a causa mais comum de atualização quebrada. Ensaie numa cópia do banco.
+- **Backup só do banco**: os anexos estão em `files/`.
+- **Restaurar nunca testado** não é backup.
+- **Workflow com dezenas de status**: as pessoas passam a mentir no sistema. Comece com quatro.
+
+## Referências
+
+- [Redmine: guia](https://www.redmine.org/projects/redmine/wiki/Guide)
+- [API REST](https://www.redmine.org/projects/redmine/wiki/Rest_api)
+- [Tutorial de plugin](https://www.redmine.org/projects/redmine/wiki/Plugin_Tutorial)
+- Neste repositório: [modelos de dados](example/models.md), [administração](example/admin-config.md), [tipos e categorias](example/tipos-categorias.md)

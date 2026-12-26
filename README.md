@@ -51,6 +51,36 @@ Articles, case studies, and engineering blogs on:
 
 ---
 
+## 🗂️ Map of the studies
+
+Most notes are in Portuguese; the interview questions are in English.
+
+| Folder | What is there |
+| --- | --- |
+| [`algorithms/`](algorithms/algorithms.md), [`data-structures/`](data-structures/) | Search, recursion, Big O, trees, stacks, queues, with runnable code |
+| [`design-patterns-ou-padroes-de-projeto/`](design-patterns-ou-padroes-de-projeto/design-patterns.md), [`engineering-principles/`](engineering-principles/) | Design patterns, SOLID, DRY, KISS, YAGNI |
+| [`architectural-patterns/`](architectural-patterns/software-architectures.md), [`system-design/`](system-design/system-design.md) | MVC, hexagonal, DDD, events, messaging, high demand |
+| [`backend/`](backend/back-end.md), [`frontend/`](frontend/react/react.md), [`mobile/`](mobile/flutter/flutter.md) | Rails, Sinatra, Django, Flask, FastAPI, .NET, React, Flutter |
+| [`database/`](database/), [`queues/`](queues/queues.md), [`cache/`](cache/cache.md) | SQL, PostgreSQL, NoSQL, Redis, Kafka, sharding |
+| [`cloud-computing/`](cloud-computing/) | AWS, Google Cloud, Kubernetes, Helm, OpenShift, Red Hat |
+| [`auth/`](auth/), [`cyber-security/`](cyber-security/), [`lgpd/`](lgpd/lgpd.md) | OAuth, OpenID, JWT, SSO, security, Brazilian data protection law |
+| [`ai/`](ai/ai.md) | LLMs, agents, MCP |
+| [`test/`](test/), [`agile-development/`](agile-development/agile-development.md) | TDD, BDD, Scrum |
+| [`_data/`](_data/) | Interview questions: back-end, Ruby, Rails |
+
+## ✅ Examples that are tested
+
+Code blocks marked with `run` are executed, and their output must match the `# => value` comments. Other snippets (cloud, YAML, framework code) are illustrative.
+
+```bash
+node scripts/check.mjs           # titles, local links and examples (Node, Ruby and Python)
+node scripts/check.mjs --links   # also tests every external URL
+```
+
+To add a study: one `# Title`, an example, the pitfalls, and a `## Referências` section with official links.
+
+---
+
 ## 🎯 Who Is This For?
 
 - **Software Engineers & Developers** aiming to grow in areas like architecture, testing, and project design.  
@@ -80,7 +110,7 @@ Types of contributions:
 
 ## 📜 License
 
-This repository is open-source and distributed under the [MIT License](LICENSE).
+This repository is open-source and distributed under the [MIT License](https://opensource.org/license/mit).
 
 ---
 

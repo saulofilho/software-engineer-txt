@@ -1,32 +1,89 @@
-DTO, que significa Data Transfer Object em inglês, é um padrão de projeto em programação que serve para transferir dados entre diferentes camadas de uma aplicação, geralmente entre o backend e o frontend. É uma forma de encapsular os dados a serem transmitidos e garantir que eles sejam enviados em um formato específico e consistente. 
+# DTO (Data Transfer Object)
 
-Como funciona um DTO?
+Objeto que só **carrega dados** entre camadas ou sistemas. Sem regra de negócio, sem acesso a banco. Define exatamente o que entra e o que sai.
 
-1. Encapsulamento de Dados:
-Um DTO é uma classe ou estrutura que contém apenas os dados que precisam ser transferidos, sem comportamentos ou lógica de negócio. 
+## Por que não devolver a entidade direto?
 
-2. Transferência de Dados:
-Essa classe é usada para transferir os dados entre diferentes partes da aplicação, como entre camadas internas ou entre a aplicação e um serviço externo (API, por exemplo). 
+- **Vaza dados:** `User` tem `password_digest`, `cpf`, `is_admin`.
+- **Amarra a API ao banco:** renomear uma coluna quebra os clientes.
+- **Aceita o que não devia:** ligar o JSON recebido direto na entidade permite que alguém mande `"is_admin": true` (*mass assignment*).
 
-3. Formato Padronizado:
-O DTO garante que os dados sejam transmitidos em um formato consistente, facilitando a comunicação entre as diferentes partes da aplicação. 
+## Exemplo
 
-4. Adaptação de Dados:
-O DTO pode ser usado para adaptar os dados de um formato para outro, por exemplo, ao receber dados de um banco de dados e convertê-los para o formato que o frontend precisa. 
+```python run
+from dataclasses import asdict, dataclass
 
-5. Melhoria de Desempenho:
-Em alguns casos, o DTO pode ser usado para otimizar a transferência de dados, transmitindo apenas os dados relevantes em vez de toda a estrutura de dados da entidade. 
+@dataclass
+class User:               # entidade: tudo que o sistema sabe
+    id: int
+    name: str
+    email: str
+    password_hash: str
+    is_admin: bool = False
 
-Quando usar um DTO?
+@dataclass(frozen=True)
+class UserOut:            # saída: o que o cliente pode ver
+    id: int
+    name: str
 
-Comunicação entre Camadas:
-Quando você precisa transferir dados entre diferentes camadas de uma aplicação, como entre a camada de serviço e a camada de persistência. 
+    @classmethod
+    def of(cls, user: User) -> "UserOut":
+        return cls(id=user.id, name=user.name)
 
-API REST:
-Quando você está desenvolvendo uma API REST, os DTOs são usados para representar os dados que são enviados e recebidos entre o cliente e o servidor. 
+@dataclass(frozen=True)
+class CreateUserIn:       # entrada: o que o cliente pode mandar
+    name: str
+    email: str
 
-Serialização e Desserialização:
-Quando você precisa converter objetos em um formato que possa ser armazenado ou transmitido, como JSON ou XML. 
+    @classmethod
+    def parse(cls, body: dict) -> "CreateUserIn":
+        if "@" not in body.get("email", ""):
+            raise ValueError("e-mail inválido")
+        return cls(name=body["name"].strip(), email=body["email"].lower())
 
-Transferência de Dados entre Sistemas:
-Quando você precisa transferir dados entre diferentes sistemas ou aplicações. 
+entrada = CreateUserIn.parse({"name": " Ana ", "email": "ANA@x.com", "is_admin": True})
+user = User(id=1, name=entrada.name, email=entrada.email, password_hash="...")
+print(asdict(UserOut.of(user)))  # => {'id': 1, 'name': 'Ana'}
+print(user.is_admin)             # => False
+```
+
+O `is_admin` enviado pelo cliente foi ignorado, porque o DTO de entrada não o conhece. DTOs de entrada e de saída são **diferentes**: o cliente não manda `id`.
+
+## Em outras linguagens
+
+```java
+// Java 16+: um record já traz construtor, getters, equals e toString.
+public record UserDTO(Long id, String name) {
+    public static UserDTO of(User user) {
+        return new UserDTO(user.getId(), user.getName());
+    }
+}
+```
+
+- **C#:** `public record UserDto(long Id, string Name);`
+- **TypeScript:** `type UserDto = Pick<User, "id" | "name">`. Só existe na compilação: valide a entrada com Zod ou similar.
+- **Rails:** serializers (Alba, Blueprinter) na saída, `params.expect` na entrada.
+- **FastAPI:** modelos do Pydantic, com `response_model`.
+
+## DTO, Value Object ou Entity?
+
+| | Tem identidade | Tem regra | Para quê |
+| --- | --- | --- | --- |
+| DTO | não | não | transportar |
+| [Value Object](../../architectural-patterns/domain-driven-design/domain-driven-design.md) | não | sim | representar um valor válido |
+| Entity | sim | sim | representar algo que dura |
+
+## Quando usar
+
+Nas **fronteiras**: API pública, fila, integração. Entre camadas do mesmo módulo, com os mesmos campos, costuma ser só cópia.
+
+## Armadilhas
+
+- Validar **formato** no DTO é certo; regra de negócio, não.
+- Um DTO gigante para todas as telas: faça um por necessidade.
+- Datas e dinheiro: defina o formato (ISO 8601 com fuso; centavos em inteiro).
+
+## Referências
+
+- [Data Transfer Object (Martin Fowler)](https://martinfowler.com/eaaCatalog/dataTransferObject.html)
+- [OWASP: Mass Assignment](https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html)

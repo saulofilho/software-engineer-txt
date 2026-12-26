@@ -21,7 +21,7 @@ Sinatra inclui apenas o necessário para mapear URLs a blocos de código Ruby, d
 
 ### 2.1 Requisitos Básicos
 
-* **Ruby**: versão 2.5 ou superior recomendada.
+* **Ruby**: 3.2 ou superior.
 * **Bundler**: para gerenciamento de dependências.
 * **RVM** ou **rbenv**: para gerenciar versões Ruby (opcional, mas recomendado).
 
@@ -39,20 +39,19 @@ Sinatra inclui apenas o necessário para mapear URLs a blocos de código Ruby, d
    source 'https://rubygems.org'
 
    gem 'sinatra', require: 'sinatra/base'
-   gem 'thin'           # servidor HTTP leve
-   gem 'puma'           # alternativa a Thin
+   gem 'puma'           # servidor HTTP
+   gem 'rackup'         # comando para subir (Rack 3)
    gem 'rack'           # interface de middleware
-   gem 'shotgun', group: :development # recarregamento automático
 
    # Gems comuns complementares:
-   gem 'activerecord', '~> 6.0'       # ORM
+   gem 'activerecord'       # ORM
    gem 'sinatra-activerecord'         # integração AR
    gem 'sqlite3'                      # BD de desenvolvimento
    gem 'rake'                         # tarefas Rake para migrations
-   gem 'erubis'                       # templates ERB otimizados
    gem 'tilt'                         # abstração de templates
-   gem 'rack-flash3'                  # mensagens Flash
-   gem 'rack-protection'              # proteção contra CSRF e XSS
+   gem 'sinatra-flash'                # mensagens Flash
+   gem 'bcrypt'                       # hash de senha
+   # rack-protection já vem com o Sinatra
    gem 'sinatra-contrib'              # extensões (JSON, cookies, etc.)
    ```
 3. Instale as gems:
@@ -76,7 +75,7 @@ my_sinatra_app/
 │   ├── main.rb         # aplicativo principal (clássico ou modular)
 │   ├── controllers/    # controllers organizados (opcional)
 │   ├── models/         # classes de modelo (ActiveRecord)
-│   ├── views/          # templates ERB/ERubis/Haml
+│   ├── views/          # templates ERB/Haml
 │   ├── public/         # arquivos estáticos (CSS, JS, imagens)
 │   └── helpers/        # módulos auxiliares
 ├── db/
@@ -123,12 +122,11 @@ Em `app/main.rb`:
 require 'sinatra'
 require 'sinatra/json'
 require 'sinatra/reloader' if development?
-require 'rack-flash'
+require 'sinatra/flash'
 
 configure do
   enable :sessions
-  set :session_secret, 'super_secret_key'
-  use Rack::Flash
+  set :session_secret, ENV.fetch('SESSION_SECRET') # 64 bytes: openssl rand -hex 64
 end
 
 # Rota raiz
@@ -152,7 +150,9 @@ end
 post '/login' do
   username = params[:username]
   password = params[:password]
-  if username == 'admin' && password == 'senha'
+  # Só para mostrar o fluxo. Com usuários de verdade, compare o hash (seção 6)
+  if username == ENV['ADMIN_USER'] && password == ENV['ADMIN_PASSWORD']
+    session[:user] = username
     flash[:success] = 'Login bem-sucedido'
     redirect '/'
   else
@@ -170,7 +170,7 @@ end
 
 * **Sinatra clássico**: define rotas diretamente em contexto global do arquivo.
 * **Helpers**: `sinatra/json` para métodos `json`, `sinatra/reloader` recarrega em dev.
-* **Sessões e Flash**: `enable :sessions`, `use Rack::Flash` para mensagens temporárias.
+* **Sessões e Flash**: `enable :sessions`, `sinatra/flash` para mensagens temporárias.
 * **Proteção**: `halt 401` interrompe fluxo caso não autenticado.
 
 ---
@@ -192,7 +192,7 @@ class MyApp < Sinatra::Base
 
   configure do
     enable :sessions
-    set :session_secret, 'super_secret_key'
+    set :session_secret, ENV.fetch('SESSION_SECRET') # 64 bytes: openssl rand -hex 64
     set :public_folder, File.dirname(__FILE__) + '/public'
     set :views, File.dirname(__FILE__) + '/views'
   end
@@ -342,7 +342,7 @@ bundle exec rake db:create_migration NAME=create_users
 Em `db/migrate/TIMESTAMP_create_users.rb`:
 
 ```ruby
-class CreateUsers < ActiveRecord::Migration[6.0]
+class CreateUsers < ActiveRecord::Migration[8.0]
   def change
     create_table :users do |t|
       t.string :username, null: false
@@ -363,7 +363,7 @@ bundle exec rake db:create_migration NAME=create_posts
 Em `db/migrate/TIMESTAMP_create_posts.rb`:
 
 ```ruby
-class CreatePosts < ActiveRecord::Migration[6.0]
+class CreatePosts < ActiveRecord::Migration[8.0]
   def change
     create_table :posts do |t|
       t.string :title, null: false
@@ -388,7 +388,7 @@ bundle exec rake db:migrate
 ### 7.1 Configuração de Views
 
 * Por padrão, Sinatra busca templates em `views/`.
-* Use extensões como `tilt/erb` ou `erubis` para renderização.
+* O Tilt escolhe o motor pela extensão do arquivo.
 
 ### 7.2 Exemplo de View
 
@@ -404,10 +404,10 @@ Em `app/views/layout.erb`:
 </head>
 <body>
   <% if flash[:success] %>
-    <p class="flash success"><%= flash[:success] %></p>
+    <p class="flash success"><%= h(flash[:success]) %></p>
   <% end %>
   <% if flash[:error] %>
-    <p class="flash error"><%= flash[:error] %></p>
+    <p class="flash error"><%= h(flash[:error]) %></p>
   <% end %>
 
   <%= yield %>
@@ -422,14 +422,14 @@ Em `app/views/index.erb`:
 
 <h1>Bem-vindo ao My Sinatra App</h1>
 <% if current_user %>
-  <p>Olá, <%= current_user.username %>! <a href="/logout">Sair</a></p>
+  <p>Olá, <%= h(current_user.username) %>! <a href="/logout">Sair</a></p>
 <% else %>
   <p><a href="/login">Entrar</a> ou <a href="/signup">Registrar</a></p>
 <% end %>
 
 <ul>
   <% Post.all.each do |post| %>
-    <li><a href="/posts/<%= post.id %>"><%= post.title %></a> por <%= post.user.username %></li>
+    <li><a href="/posts/<%= post.id %>"><%= h(post.title) %></a> por <%= h(post.user.username) %></li>
   <% end %>
 </ul>
 ```
@@ -467,7 +467,7 @@ Sinatra roda sobre Rack. Adicione middlewares em `app/main.rb`:
 ```ruby
 use Rack::Session::Cookie, key: 'rack.session',
                            path: '/',
-                           secret: 'another_secret_key'
+                           secret: ENV.fetch('SESSION_SECRET')
 use Rack::Protection
 ```
 
@@ -515,7 +515,7 @@ post '/signup' do
 end
 
 get '/secret' do
-  redirect '/login', 401 unless logged_in?
+  redirect '/login' unless logged_in?
   erb :secret
 end
 ```
@@ -562,7 +562,7 @@ post '/login' do
   end
 end
 
-get '/logout' do
+post '/logout' do # POST: com GET, uma imagem em outro site já deslogaria a pessoa
   session.clear
   flash[:success] = 'Desconectado'
   redirect '/'
@@ -593,8 +593,10 @@ Em `config/database.rb`:
 
 ```ruby
 require 'active_record'
+require 'erb'
+require 'yaml'
 env = ENV['RACK_ENV'] || 'development'
-config = YAML.load_file('config/database.yml')[env]
+config = YAML.safe_load(ERB.new(File.read('config/database.yml')).result, aliases: true)[env]
 ActiveRecord::Base.establish_connection(config)
 ```
 
@@ -626,20 +628,24 @@ end
 
 ```ruby
 post '/transfer' do
-  ActiveRecord::Base.transaction do
-    sender = User.find(params[:from])
-    receiver = User.find(params[:to])
-    amount = params[:amount].to_i
+  authenticate!                       # a conta de origem é a de quem está logado
+  amount = Integer(params[:amount], exception: false)
+  halt 422, 'Valor inválido' unless amount&.positive?
 
-    sender.balance -= amount
-    receiver.balance += amount
+  begin
+    ActiveRecord::Base.transaction do
+      ids = [current_user.id, params[:to].to_i].sort # mesma ordem sempre: evita deadlock
+      contas = User.lock.find(ids).index_by(&:id)    # trava as duas linhas
+      origem, destino = contas[current_user.id], contas[params[:to].to_i]
+      raise ActiveRecord::RecordInvalid if origem.balance < amount
 
-    sender.save!
-    receiver.save!
+      origem.update!(balance: origem.balance - amount)
+      destino.update!(balance: destino.balance + amount)
+    end
+    'Transferência concluída'
+  rescue ActiveRecord::RecordNotFound, ActiveRecord::RecordInvalid
+    halt 422, 'Transferência recusada'
   end
-  'Transferência concluída'
-rescue ActiveRecord::RecordInvalid
-  'Erro na transferência'
 end
 ```
 
@@ -655,7 +661,7 @@ Em `app/main.rb`, antes das rotas:
 
 ```ruby
 use Rack::Deflater           # comprime respostas HTTP
-use Rack::Session::Cookie, key: 'rack.session', secret: 'secret'
+use Rack::Session::Cookie, key: 'rack.session', secret: ENV.fetch('SESSION_SECRET')
 use Rack::Protection         # proteção contra CSRF, XSS
 ```
 
@@ -721,7 +727,7 @@ No `Rakefile`, adicione tarefa:
 require 'rake/testtask'
 
 Rake::TestTask.new do |t|
-  t.pattern = 'spec/**/*_test.rb'
+  t.pattern = 'test/**/*_test.rb'
   t.libs << 'test'
 end
 
@@ -730,7 +736,7 @@ task default: :test
 
 #### 13.1.2 Exemplo de Teste de Rota
 
-Em `spec/app_test.rb`:
+Em `test/app_test.rb`:
 
 ```ruby
 require 'minitest/autorun'
@@ -825,16 +831,12 @@ Crie arquivo `config/puma.rb`:
 
 ```ruby
 workers Integer(ENV['WEB_CONCURRENCY'] || 2)
-threads_count = Integer(ENV['MAX_THREADS'] || 5)
+threads_count = Integer(ENV['MAX_THREADS'] || 3)
 threads threads_count, threads_count
 preload_app!
-rackup DefaultRackup
 port ENV['PORT'] || 3000
 environment ENV['RACK_ENV'] || 'production'
 
-on_worker_boot do
-  require './config/database'
-end
 ```
 
 Para iniciar:
@@ -879,7 +881,7 @@ server {
 Crie `Dockerfile`:
 
 ```dockerfile
-FROM ruby:3.0
+FROM ruby:3.4-slim
 WORKDIR /app
 COPY Gemfile* ./
 RUN bundle install
@@ -890,7 +892,6 @@ CMD ["bundle", "exec", "puma", "-C", "config/puma.rb"]
 Crie `docker-compose.yml`:
 
 ```yaml
-version: '3'
 services:
   web:
     build: .
@@ -905,7 +906,7 @@ services:
     depends_on:
       - db
   db:
-    image: postgres:13
+    image: postgres:17
     environment:
       POSTGRES_USER: user
       POSTGRES_PASSWORD: pass
@@ -936,3 +937,108 @@ volumes:
 ## 16. Conclusão
 
 Sinatra é ideal para aplicações web enxutas, APIs e serviços que demandam leveza e rapidez de desenvolvimento. Com uma comunidade madura e ecossistema de extensões, permite criar desde protótipos até sistemas em produção. Este guia cobriu desde a configuração inicial até práticas avançadas, oferecendo uma base completa para desenvolver aplicações robustas usando Sinatra.
+
+---
+
+> **O Sinatra não escapa HTML sozinho.** `<%= params[:q] %>` abre XSS. Defina `helpers { def h(t) = Rack::Utils.escape_html(t) }` e use `<%= h(texto) %>`, ou ligue `set :erb, escape_html: true` (com a gem `erubi`).
+
+## Exemplo completo em um arquivo
+
+```ruby
+# app.rb: gem install sinatra puma rackup
+require "json"
+require "sinatra/base"
+
+class NotasApp < Sinatra::Base
+  set :notas, {}          # em memória, só para estudo
+  set :trava, Mutex.new   # o Puma atende em várias threads
+
+  before { content_type :json }
+
+  helpers do
+    def corpo
+      dados = JSON.parse(request.body.read)
+      dados.is_a?(Hash) ? dados : halt(400, { erro: "envie um objeto" }.to_json)
+    rescue JSON::ParserError
+      halt 400, { erro: "JSON inválido" }.to_json
+    end
+
+    def nota
+      settings.notas[params[:id].to_i] || halt(404, { erro: "não encontrada" }.to_json)
+    end
+  end
+
+  post "/notas" do
+    texto = corpo["texto"].to_s.strip
+    halt 422, { erro: "texto é obrigatório" }.to_json if texto.empty?
+
+    criada = settings.trava.synchronize do
+      id = settings.notas.size + 1
+      settings.notas[id] = { id: id, texto: texto }
+    end
+    status 201
+    headers "Location" => "/notas/#{criada[:id]}"
+    criada.to_json
+  end
+
+  get("/notas/:id") { nota.to_json }
+
+  run! if app_file == $PROGRAM_NAME
+end
+```
+
+```ruby
+# test_app.rb: gem install minitest rack-test
+ENV["APP_ENV"] = "test"
+require "minitest/autorun"
+require "rack/test"
+require_relative "app"
+
+class NotasTest < Minitest::Test
+  include Rack::Test::Methods
+
+  def app = NotasApp
+
+  def test_cria_e_le
+    post "/notas", { texto: "oi" }.to_json, "CONTENT_TYPE" => "application/json"
+    assert_equal 201, last_response.status
+    get last_response["Location"]
+    assert_equal "oi", JSON.parse(last_response.body)["texto"]
+  end
+
+  def test_erros
+    post "/notas", "{", "CONTENT_TYPE" => "application/json"
+    assert_equal 400, last_response.status
+    post "/notas", { texto: " " }.to_json, "CONTENT_TYPE" => "application/json"
+    assert_equal 422, last_response.status
+    get "/notas/999"
+    assert_equal 404, last_response.status
+  end
+end
+```
+
+## Vários apps em um `config.ru`
+
+```ruby
+map("/api")   { run ApiApp }
+map("/admin") { run AdminApp }
+map("/")      { run SiteApp }
+```
+
+## Sinatra ou Rails?
+
+Escolha Sinatra para webhook, serviço pequeno ou API com poucas rotas. Quando você começar a juntar ORM, migrações, e-mail, jobs e autenticação, está remontando o Rails peça por peça.
+
+## Armadilhas
+
+- **Ordem das rotas**: a primeira que casar vence. `/posts/novo` antes de `/posts/:id`.
+- **`@variavel` não passa de uma requisição para outra**, mas `settings` é de todas: proteja com `Mutex`.
+- **Sessão em cookie** é assinada e tem limite de 4 KB: guarde só o ID.
+- **403 em ambiente publicado**: o Sinatra 4.1+ confere o domínio. Ajuste `set :host_authorization, { permitted_hosts: ["exemplo.com"] }`.
+
+## Referências
+
+- [Sinatra: README (em português)](https://sinatrarb.com/intro-pt-br.html)
+- [Sinatra Contrib](https://sinatrarb.com/contrib/)
+- [Rack](https://github.com/rack/rack)
+- Veja também: [Rails](rails.md), [APIs](../../../apis/apis.md)

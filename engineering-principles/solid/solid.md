@@ -37,7 +37,7 @@ class HtmlFormatter {
 
 **Cuidados**:
 
-* Não extrair classes demais que fragmentem lógica relacionada.
+* "Uma razão para mudar" quer dizer um grupo de pessoas que pede a mudança, não "um método por classe". Evite extrair classes demais que fragmentem lógica relacionada.
 
 ---
 
@@ -114,7 +114,7 @@ void Resize(Rectangle r) {
   Debug.Assert(r.Width * r.Height == 50); // falha para Square
 }
 
-// Correto: modelar via composição ou hierarquia distinta
+// Correto (no lugar das classes acima): sem herança entre as duas
 interface IShape { int Area(); }
 class Rectangle : IShape { /* ... */ }
 class Square : IShape { /* ... */ }
@@ -199,7 +199,7 @@ class OrderProcessor {
 
 **Cuidados**:
 
-* Gerenciamento de dependências pode requerer container IoC/DI.
+* Não crie interface para tudo: ela se paga onde há mais de uma implementação ou uma fronteira externa (banco, e-mail, API).
 
 ---
 
@@ -217,10 +217,67 @@ class OrderProcessor {
 * OCP sem limites: excesso de subclasses.
 * Violação LSP: herança incorreta para "forçar" reuso.
 * ISP: interfaces minúsculas demais (processo pesado na implementação).
-* DIP sem DI container: `new` espalhado, difícil teste.
+* DIP confundido com container: basta receber a dependência no construtor. O container só ajuda quando o grafo de objetos cresce.
 
 ---
 
 ## Conclusão
 
 SOLID é um guia poderoso para design de sistemas orientados a objetos. A aplicação equilibrada desses princípios resulta em código mais robusto, fácil de estender e manter.
+
+---
+
+## Exemplo executável: os cinco em um programa pequeno
+
+```ruby run
+# SRP: o pedido sabe calcular; não imprime, não grava, não envia
+Pedido = Struct.new(:itens, :desconto) do
+  def total = desconto.aplicar(itens.sum)
+end
+
+# OCP: desconto novo é classe nova; Pedido não muda
+class SemDesconto
+  def aplicar(valor) = valor
+end
+
+class Percentual
+  def initialize(taxa) = @taxa = taxa
+  def aplicar(valor) = valor - valor * @taxa / 100
+end
+
+# LSP: qualquer desconto cumpre a mesma promessa (nunca aumenta o valor)
+puts [SemDesconto.new, Percentual.new(10)].all? { |d| d.aplicar(200) <= 200 } # => true
+
+# ISP: o checkout só exige #entregar; nada de uma interface com dez métodos
+class Memoria
+  attr_reader :mensagens
+  def initialize = @mensagens = []
+  def entregar(texto) = @mensagens << texto
+end
+
+# DIP: o checkout recebe o canal, não cria um cliente SMTP
+class Checkout
+  def initialize(canal) = @canal = canal
+  def fechar(pedido) = @canal.entregar("Total: #{pedido.total}")
+end
+
+canal = Memoria.new
+Checkout.new(canal).fechar(Pedido.new([100, 50], Percentual.new(10)))
+puts canal.mensagens.first # => Total: 135
+```
+
+O canal em memória também serve no teste: nenhum e-mail sai e nenhum mock é preciso.
+
+## Estudo de cada princípio
+
+- [Responsabilidade única](single-responsibility-principle.md)
+- [Aberto/fechado](open-closed-principle.md)
+- [Substituição de Liskov](liskov-substitution-principle.md)
+- [Segregação de interfaces](interface-segregation-principle.md)
+- [Inversão de dependência](dependency-inversion-principle.md)
+
+## Referências
+
+- [Robert C. Martin: The Single Responsibility Principle](https://blog.cleancoder.com/uncle-bob/2014/05/08/SingleReponsibilityPrinciple.html)
+- [Barbara Liskov e Jeannette Wing: A Behavioral Notion of Subtyping](https://www.cs.cmu.edu/~wing/publications/LiskovWing94.pdf)
+- [Microsoft: princípios de arquitetura](https://learn.microsoft.com/pt-br/dotnet/architecture/modern-web-apps-azure/architectural-principles)

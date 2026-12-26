@@ -6,12 +6,12 @@ Este guia apresenta, de forma detalhada e avançada, o Redis: conceitos, arquite
 
 ## 1. O que é o Redis?
 
-Redis (Remote Dictionary Server) é um **armazenamento de estrutura de dados em memória** de código aberto, usado como banco de dados, cache e broker de mensagens. Desenvolvido por Salvatore Sanfilippo em 2009, o Redis suporta estruturas como strings, listas, conjuntos, hashes, sorted sets, bitmaps e streams, com operações atômicas de alto desempenho.
+Redis (Remote Dictionary Server) é um **armazenamento de estrutura de dados em memória** usado como banco de dados, cache e broker de mensagens. Desenvolvido por Salvatore Sanfilippo em 2009, o Redis suporta estruturas como strings, listas, conjuntos, hashes, sorted sets, bitmaps e streams, com operações atômicas de alto desempenho.
 
 **Características principais**:
 
 * **Armazenamento em memória** (in-memory) com opção de persistência em disco.
-* **Baixa latência** (≤ millisegundos).
+* **Baixa latência** (≤ millisegundos).
 * **Suporte a múltiplos tipos de dados** avançados.
 * **Persistência** via snapshots (RDB) e log de comandos (AOF).
 * **Replicação e Cluster** para alta disponibilidade e escalabilidade.
@@ -36,28 +36,28 @@ Redis (Remote Dictionary Server) é um **armazenamento de estrutura de dados em 
   * **AOF (Append Only File)**: log de todas as operações de escrita, permitindo reconstruir dataset a partir do log.
   * É possível usar apenas RDB, apenas AOF, ou ambos (AOF para durabilidade e RDB para recuperações rápidas).
 
-### 2.3 Replicação Mestre–Escravo
+### 2.3 Replicação Primário–Réplica
 
 * Redis suporta **replicação assíncrona**:
 
-  1. Um nó **escravo** conecta a um nó **mestre** e sincroniza o dataset via RDB ou AOF.
-  2. Após sincronização inicial, o escritor continua recebendo comandos no mestre e reencaminhando para escravos.
+  1. Um nó **réplica** conecta a um nó **primário** e sincroniza o dataset via RDB ou AOF.
+  2. Após sincronização inicial, o escritor continua recebendo comandos no primário e reencaminhando para réplicas.
 * **Failover** manual ou via Sentinel.
 * Escravos podem servir leituras, distribuindo carga.
 
 ### 2.4 Sentinel e Alta Disponibilidade
 
-* **Redis Sentinel** monitora instâncias mestre e escravo.
-* Funciona como orquestrador de failover automático: detecta falhas de mestre, promove um escravo a mestre e reconfigura outros escravos.
-* Fornece serviço de descoberta de mestre para clientes.
+* **Redis Sentinel** monitora instâncias primário e réplica.
+* Funciona como orquestrador de failover automático: detecta falhas de primário, promove uma réplica a primário e reconfigura outros réplicas.
+* Fornece serviço de descoberta de primário para clientes.
 
 ### 2.5 Cluster Redis
 
 * Redis Cluster é a solução nativa para **escala horizontal** com **sharding de dados** e **failover automático**.
 * Divide *keyspace* em **16.384 slots**. Cada chave é mapeada a um slot via hash CRC16.
 * Cada nó do cluster é responsável por um subconjunto de slots.
-* **Replicação**: cada slot tem nó mestre e réplicas.
-* **Failover**: se um mestre ficar indisponível, um escravo assume.
+* **Replicação**: cada slot tem nó primário e réplicas.
+* **Failover**: se um primário ficar indisponível, uma réplica assume.
 
 ---
 
@@ -138,7 +138,7 @@ sudo make install
 
 ### 4.3 Lists (Listas)
 
-* **Uso**: coleções ordenadas duplicáveis, implementadas como listas ligadas.
+* **Uso**: coleções ordenadas duplicáveis, implementadas como *quicklist* (lista de blocos compactos): pontas rápidas, meio lento.
 * **Comandos**:
 
   * `LPUSH key value [value ...]`, `RPUSH key value [value ...]`: insere à esquerda ou direita.
@@ -166,7 +166,7 @@ sudo make install
   * `ZRANGE key start stop [WITHSCORES]`: obtém intervalo classificado por rank.
   * `ZREM key member [member ...]`: remove membros.
   * `ZINCRBY key increment member`: incrementa pontuação.
-  * `ZRANGEBYSCORE key min max [WITHSCORES]`: obtém intervalo por pontuação.
+  * `ZRANGE key min max BYSCORE [WITHSCORES]`: obtém intervalo por pontuação (substitui `ZRANGEBYSCORE`).
 
 ### 4.6 Bitmaps e Bitfields
 
@@ -204,7 +204,7 @@ sudo make install
 * **Comandos**:
 
   * `GEOADD key longitude latitude member`: adiciona ponto geoespacial.
-  * `GEORADIUS key longitude latitude radius m|km|ft|mi WITHDIST WITHCOORD`: consulta por proximidade.
+  * `GEOSEARCH key FROMLONLAT longitude latitude BYRADIUS 5 km WITHDIST`: consulta por proximidade (`GEORADIUS` está obsoleto).
   * `GEOHASH key member [member ...]`: obtém geohash.
 
 ### 4.10 HyperLogLog, Bitmaps e Probabilísticos
@@ -242,21 +242,21 @@ sudo make install
 
 ### 6.1 Configuração de Réplica (Slave)
 
-* Para configurar réplicas, no `redis.conf` do nó escravo:
+* Para configurar réplicas, no `redis.conf` do nó réplica:
 
   ```ini
   replicaof <master_ip> <master_port>
   ```
-* O escravo faz aprendizado inicial (sync) e depois replica incrementos (comando PSYNC).
+* A réplica faz aprendizado inicial (sync) e depois replica incrementos (comando PSYNC).
 * Réplicas podem responder a leituras se `replica-read-only yes`.
 
 ### 6.2 Sentinel
 
-* **Sentinel** monitora mestres e escravos, detecta falhas e promove automaticamente:
+* **Sentinel** monitora primários e réplicas, detecta falhas e promove automaticamente:
 
-  1. **monitor** directives no `sentinel.conf`: lista de mestres a serem monitorados.
-  2. **quorum**: número mínimo de sentinelas que devem concordar que um mestre está offline.
-  3. **failover**: lógica de promoção de escravo a mestre e reconfiguração de outros.
+  1. **monitor** directives no `sentinel.conf`: lista de primários a serem monitorados.
+  2. **quorum**: número mínimo de sentinelas que devem concordar que um primário está offline.
+  3. **failover**: lógica de promoção de réplica a primário e reconfiguração de outros.
 
 **Exemplo de `sentinel.conf`**:
 
@@ -272,7 +272,7 @@ sentinel failover-timeout mymaster 10000
 ### 6.3 Redis Cluster
 
 * Redis Cluster utiliza sharding nativo e failover integrado com múltiplos nós.
-* Requer ao menos **3 mestres** (para quórum) e idealmente **3 réplicas**.
+* Requer ao menos **3 primários** (para quórum) e idealmente **3 réplicas**.
 * **Ferramenta de criação de cluster**: `redis-cli --cluster create <ip1:port1> <ip2:port2> ... --cluster-replicas 1`.
 * **Slots**: mapeamento de chaves para slots (0–16383).
 * **Rebalanceamento**: remapeamento de slots entre nós à medida que a topologia muda.
@@ -292,7 +292,7 @@ sentinel failover-timeout mymaster 10000
 
   1. Gere certificados (CA, servidor, cliente).
   2. Configure `tls-port`, `tls-cert-file`, `tls-key-file`, `tls-ca-cert-file` em `redis.conf`.
-  3. Habilite `protected-mode no` quando usar TLS remota.
+  3. Mantenha `protected-mode yes` e desligue a porta sem TLS com `port 0`.
 
 ### 7.3 ACL (Redis 6+)
 
@@ -320,6 +320,7 @@ Defina `maxmemory-policy` quando `maxmemory` for atingido:
 * `allkeys-lru`: remove menos usada entre todas as chaves.
 * `volatile-random`: remove aleatoriamente chaves expiráveis.
 * `allkeys-random`: remove aleatoriamente entre todas chaves.
+* `allkeys-lfu` / `volatile-lfu`: removem a usada com **menor frequência**; boa escolha para cache com itens populares.
 * `volatile-ttl`: remove chave com menor tempo de vida entre expiráveis.
 
 ### 8.2 Gerenciamento de Memória
@@ -336,7 +337,7 @@ Defina `maxmemory-policy` quando `maxmemory` for atingido:
 
 ### 8.4 Pipeline e Multithreading no Cliente
 
-* Use **pipelines** (`MULTI`/`EXEC` no redis-cli ou pipeline em bibliotecas) para agrupar múltiplos comandos e reduzir latência de rede.
+* Use **pipelines** (recurso da biblioteca cliente; não confunda com `MULTI`/`EXEC`, que é transação) para agrupar múltiplos comandos e reduzir latência de rede.
 * Clientes modernos suportam **multiplexação** para enviar múltiplas requisições simultâneas.
 
 ---
@@ -347,11 +348,11 @@ Redis suporta módulos extensíveis em C, Rust ou outras línguas:
 
 * **RediSearch**: motor de busca full-text para Redis.
 * **RedisJSON**: armazenamento nativo de documentos JSON com consultas.
-* **RedisGraph**: extension de grafos via Cypher.
+* **RedisGraph**: descontinuado em 2023; não use em projeto novo.
 * **RedisBloom**: estruturas probabilísticas (Bloom Filter, Cuckoo Filter, Top-K).
 * **RedisTimeSeries**: otimizado para dados temporais.
 
-Use `MODULE LOAD <path>` para carregar dinamicamente.
+A partir do Redis 8, busca, JSON, séries temporais e estruturas probabilísticas já vêm no pacote. Outros módulos entram com `MODULE LOAD <path>`.
 
 ---
 
@@ -366,7 +367,7 @@ Comando `INFO [section]` expõe métricas:
 * **Memory**: uso por dataset, peak, fragmentation.
 * **Persistence**: status de RDB e AOF.
 * **Stats**: comandos processados, hits/misses de cache.
-* **Replication**: estado de mestre/escravo.
+* **Replication**: estado de primário/réplica.
 * **Cluster**: slots e estado do cluster.
 
 ### 10.2 Ferramentas e Integrações
@@ -390,7 +391,7 @@ Comando `INFO [section]` expõe métricas:
 3. **Colas e Filas (Task Queues)**:
 
    * Uso de Lists (LPUSH/BRPOP) ou Streams para filas de trabalho.
-   * Bibliotecas: RQ (Python), Bull (Node.js), Sidekiq (Ruby).
+   * Bibliotecas: RQ (Python), BullMQ (Node.js), Sidekiq (Ruby).
 4. **Leaderboard e Contagem**:
 
    * Sorted Sets para rankings em jogos e sites sociais.
@@ -422,7 +423,7 @@ Comando `INFO [section]` expõe métricas:
 
   ```lua
   -- exemplo de script Lua para decremento condicional
-  local stock = tonumber(redis.call('GET', KEYS[1]))
+  local stock = tonumber(redis.call('GET', KEYS[1]) or '0')
   if stock <= 0 then
     return -1
   end
@@ -439,15 +440,14 @@ Comando `INFO [section]` expõe métricas:
 * **Docker**:
 
   ```bash
-  docker run -d --name redis -p 6379:6379 redis:latest
+  docker run -d --name redis -p 6379:6379 redis:8
   ```
 * **Docker Compose**:
 
   ```yaml
-  version: '3'
   services:
     redis:
-      image: redis:6.2
+      image: redis:8
       ports:
         - "6379:6379"
   ```
@@ -482,3 +482,83 @@ Comando `INFO [section]` expõe métricas:
 ## 14. Conclusão
 
 O Redis oferece uma plataforma poderosa e versátil para múltiplos cenários: cache, filas, mensageria, contagem, ranking, processamento de eventos e muito mais. Dominar sua arquitetura, tipos de dados, persistência, replicação e tuning é essencial para aproveitar ao máximo seu desempenho e escalabilidade.
+
+---
+
+## Exemplo executável: cache-aside e a debandada
+
+Quando uma chave popular expira, todos os pedidos caem no banco ao mesmo tempo (*cache stampede*). Uma trava curta deixa só um recalcular:
+
+```python run
+class MiniRedis:
+    def __init__(self):
+        self.dados = {}
+    def get(self, chave):
+        return self.dados.get(chave)
+    def set(self, chave, valor, nx=False):
+        if nx and chave in self.dados:
+            return False
+        self.dados[chave] = valor
+        return True
+    def delete(self, chave):
+        self.dados.pop(chave, None)
+
+def atender(clientes, com_trava):
+    r, idas_ao_banco = MiniRedis(), 0
+    # Todos leem antes que alguém termine de recalcular
+    faltou = [c for c in range(clientes) if r.get('home') is None]
+    for c in faltou:
+        if com_trava and not r.set('trava:home', c, nx=True):
+            continue                 # espera um pouco e lê o cache de novo
+        idas_ao_banco += 1
+    r.set('home', '<html>')
+    r.delete('trava:home')
+    return idas_ao_banco
+
+print(atender(100, com_trava=False))  # => 100
+print(atender(100, com_trava=True))   # => 1
+```
+
+No Redis real: `SET trava:home <token> NX PX 5000`. Solte a trava só se o token ainda for o seu, com um script Lua, para não apagar a trava de outro.
+
+## Receitas
+
+```bash
+# Rate limit: 100 por minuto (janela fixa)
+INCR limite:user42:202612261403
+EXPIRE limite:user42:202612261403 60 NX
+
+# Ranking
+ZADD placar 1500 ana 1200 bruno
+ZREVRANK placar bruno          # posição, a partir de 0
+ZRANGE placar 0 9 REV WITHSCORES
+
+# Fila que não perde a tarefa se o worker cair
+LMOVE tarefas em_andamento RIGHT LEFT
+LREM em_andamento 1 "<tarefa>" # só depois de terminar
+```
+
+`INCR` seguido de `EXPIRE` são dois comandos: se o processo cair entre eles, a chave fica sem prazo. Use `MULTI` ou Lua.
+
+## Armadilhas
+
+- **`KEYS *` em produção**: bloqueia o servidor inteiro. Use `SCAN`.
+- **Chave enorme** (`HGETALL` de um milhão de campos): um comando lento segura todos os outros. Ache com `redis-cli --bigkeys`.
+- **Todos os TTLs iguais**: expiram juntos. Some um valor aleatório.
+- **`noeviction` num cache**: ao encher, as escritas começam a falhar. Escolha `allkeys-lru` ou `allkeys-lfu`.
+- **Cluster e várias chaves**: `MGET a b` falha se caírem em slots diferentes. Use *hash tag*: `{user42}:perfil` e `{user42}:carrinho`.
+- **Replicação assíncrona**: num failover, as últimas escritas podem se perder. Não use como única fonte de um dado que não pode sumir.
+- **Redis aberto na internet sem senha**: é invadido em minutos.
+
+## Licença
+
+Em 2024 o Redis deixou a licença BSD, e a comunidade criou o **Valkey** (Linux Foundation), compatível com o Redis 7.2 e oferecido por vários provedores de nuvem. Em 2025, o Redis 8 acrescentou a AGPLv3 como opção.
+
+## Referências
+
+- [Redis: documentação](https://redis.io/docs/latest/)
+- [Redis: comandos](https://redis.io/docs/latest/commands/)
+- [Redis: locks distribuídos](https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/)
+- [Martin Kleppmann: How to do distributed locking](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html)
+- [Valkey](https://valkey.io/)
+- Veja também: [Redis, resumo](../../database/redis/redis.md), [Cache](../../cache/cache.md)

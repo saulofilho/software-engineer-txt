@@ -23,10 +23,10 @@ Para que ocorra *deadlock*, é preciso que simultaneamente existam estas quatro 
 
 * **Grafos de Recursos**: vértices representam processos (círculos) e recursos (quadrados).
 * **Arestas**: de processo → recurso (pedido) e recurso → processo (alocado).
-* **Deadlock** detectado se existir ciclo no grafo.
+* **Ciclo no grafo**: com uma única instância de cada recurso, ciclo significa deadlock. Com várias instâncias, ciclo é só indício.
 
 ```text
-draw.io: [P0] -> [R1]
+[P0] -> [R1]
 [R1] -> [P1]
 [P1] -> [R2]
 [R2] -> [P0]  <-- ciclo, deadlock
@@ -38,14 +38,14 @@ draw.io: [P0] -> [R1]
 
 ### 4.1 Em Sistemas Operacionais
 
-* **Algoritmo do Bancário (banker's)**: também detecta estados seguros/inseguros.
+* **Na prática**: Linux e Windows não procuram deadlock entre processos comuns; cabe à aplicação evitar. (O algoritmo do banqueiro, na seção 6, é de **evitação**, não de detecção.)
 * **Grafo de Espera (Wait-for Graph)**: simplificação do grafo de recursos; arestas diretas entre processos.
 * **Análise Periódica**: o SO verifica grafo e identifica ciclos.
 
 ### 4.2 Em Bancos de Dados
 
 * **Tabela de Locks**: lock table mantém quem detém e quem aguarda; busca ciclo.
-* Ferramentas monitoram transações bloqueadas (e.g., Oracle v\$lock, SQL Server sp\_lock).
+* Consultas úteis: `v$lock` (Oracle), `sys.dm_tran_locks` (SQL Server), `pg_locks` (PostgreSQL).
 
 ---
 
@@ -88,11 +88,12 @@ Quebrar pelo menos uma condição de Coffman:
 ```java
 Object resourceA = new Object();
 Object resourceB = new Object();
+// dormir(ms): Thread.sleep com o InterruptedException tratado
 
 // Thread 1 tenta A então B
 new Thread(() -> {
     synchronized(resourceA) {
-        sleep(100); // garante sequência
+        dormir(100); // dá tempo de a outra thread pegar B
         synchronized(resourceB) {
             // faz algo
         }
@@ -102,7 +103,7 @@ new Thread(() -> {
 // Thread 2 tenta B então A
 new Thread(() -> {
     synchronized(resourceB) {
-        sleep(100);
+        dormir(100);
         synchronized(resourceA) {
             // faz algo
         }
@@ -140,3 +141,85 @@ SELECT * FROM contas WHERE id=1 FOR UPDATE;  -- deadlock!
 ## 10. Conclusão
 
 Deadlock é um problema crítico em sistemas concorrentes e distribuídos. A compreensão profunda de suas condições, técnicas de prevenção, evitação, detecção e recuperação é essencial para projetar software robusto e sistemas confiáveis.
+
+---
+
+## Exemplo executável: provocar e corrigir
+
+O `timeout` permite ver o deadlock sem travar o programa. A correção é pegar os locks **sempre na mesma ordem**:
+
+```python run
+import threading
+
+def transferir(origem, destino, em_ordem, barreira, resultado):
+    primeiro, segundo = (origem, destino)
+    if em_ordem:
+        primeiro, segundo = sorted((origem, destino), key=lambda c: c['id'])
+    with primeiro['lock']:
+        if not em_ordem:
+            barreira.wait()          # as duas threads já seguram um lock
+        if segundo['lock'].acquire(timeout=0.3):
+            segundo['lock'].release()
+            resultado.append('ok')
+        else:
+            resultado.append('travou')
+        if not em_ordem:
+            barreira.wait()          # ninguém solta antes de os dois tentarem
+
+def rodar(em_ordem):
+    a, b = ({'id': i, 'lock': threading.Lock()} for i in (1, 2))
+    barreira, resultado = threading.Barrier(2), []
+    ts = [threading.Thread(target=transferir, args=(x, y, em_ordem, barreira, resultado))
+          for x, y in ((a, b), (b, a))]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    return resultado
+
+print(rodar(em_ordem=False))  # => ['travou', 'travou']
+print(rodar(em_ordem=True))   # => ['ok', 'ok']
+```
+
+## Exemplo executável: o algoritmo do banqueiro
+
+```python run
+def ordem_segura(livre, alocado, maximo):
+    livre, falta, ordem = list(livre), dict(maximo), []
+    while falta:
+        pronto = next((p for p in falta if all(
+            m - a <= l for m, a, l in zip(maximo[p], alocado[p], livre))), None)
+        if pronto is None:
+            return None                       # estado inseguro
+        livre = [l + a for l, a in zip(livre, alocado[pronto])]
+        ordem.append(pronto)
+        del falta[pronto]
+    return ordem
+
+maximo  = {'P0': (7, 5), 'P1': (3, 2), 'P2': (9, 0)}
+alocado = {'P0': (0, 1), 'P1': (2, 0), 'P2': (3, 0)}
+print(ordem_segura((5, 4), alocado, maximo))  # => ['P1', 'P0', 'P2']
+print(ordem_segura((0, 1), alocado, maximo))  # => None
+```
+
+Inseguro não quer dizer que já travou, e sim que **pode** travar. Pouco usado fora da teoria, porque exige saber de antemão a demanda máxima de cada processo.
+
+## No banco de dados
+
+O PostgreSQL detecta o ciclo e aborta uma das transações com o erro `40P01`. Duas providências na aplicação:
+
+1. Bloquear as linhas em ordem fixa: `SELECT ... WHERE id IN (1, 2) ORDER BY id FOR UPDATE`.
+2. Repetir a transação **inteira** quando receber esse erro.
+
+## Deadlock, livelock e starvation
+
+| Problema | O que se vê |
+| --- | --- |
+| Deadlock | Todos parados, CPU ociosa |
+| Livelock | Todos ativos, reagindo um ao outro, sem progresso |
+| Starvation | Uns avançam, um nunca consegue o recurso |
+
+## Referências
+
+- [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-DEADLOCKS)
+- [Python: `threading`](https://docs.python.org/3/library/threading.html)
+- [Operating Systems: Three Easy Pieces, cap. 32 (bugs de concorrência)](https://pages.cs.wisc.edu/~remzi/OSTEP/threads-bugs.pdf)
+- Veja também: [Concorrência](concurrency/concurrency.md), [Threads](../cpu/thread/thread.md)

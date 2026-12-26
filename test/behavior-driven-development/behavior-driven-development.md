@@ -34,7 +34,7 @@ Gherkin é a linguagem de domínio específico usada para escrever cenários BDD
 
 ```gherkin
 Feature: Login de usuário
-  Como usuário autenticado
+  Como cliente cadastrado
   Quero acessar minha conta
   Para visualizar meu dashboard
 
@@ -62,8 +62,8 @@ Feature: Login de usuário
 | Ferramenta | Linguagem       | Descrição                      |
 | ---------- | --------------- | ------------------------------ |
 | Cucumber   | Ruby, Java, JS  | CLI e bibliotecas para Gherkin |
-| SpecFlow   | .NET            | BDD para C# e VB.NET           |
-| Behave     | Python          | Simples, integrado com pytest  |
+| Reqnroll   | .NET            | Continuação aberta do SpecFlow, encerrado em 2024 |
+| Behave     | Python          | Executor próprio; para usar com pytest, veja `pytest-bdd` |
 | JBehave    | Java            | Framework BDD para Java        |
 | Gauge      | Multi-linguagem | DSL flexível, plugins          |
 
@@ -120,7 +120,7 @@ Feature: Operations
 from behave import given, when, then
 from calculator import Calculator
 
-given('que eu tenho {a:d} e {b:d}')
+@given('que eu tenho {a:d} e {b:d}')
 def step_impl(context, a, b):
     context.calc = Calculator()
     context.a = a
@@ -135,7 +135,7 @@ def step_impl(context, expected):
     assert context.result == expected
 ```
 
-### 6.3 C# com SpecFlow
+### 6.3 C# com Reqnroll
 
 ```gherkin
 Feature: Checkout
@@ -150,7 +150,7 @@ Feature: Checkout
 public class CheckoutSteps {
   Cart cart;
 
-  [Given("o carrinho tem (\d+) itens")]
+  [Given(@"o carrinho tem (\d+) itens")]
   public void GivenCartHasItems(int count) {
     cart = new Cart();
     cart.AddItems(count);
@@ -199,3 +199,73 @@ public class CheckoutSteps {
 ## Conclusão
 
 BDD fortalece a comunicação e a qualidade do software, alinhando código e requisitos de negócio. Use cenários claros, ferramentas adequadas e mantenha o foco no comportamento desejado.
+
+---
+
+## Cenário de interface x cenário de comportamento
+
+```gherkin
+# language: pt
+Funcionalidade: Frete grátis
+
+  # Ruim: descreve a tela; quebra quando um botão muda de nome
+  Cenário: Botão de frete
+    Dado que clico em "#add-cart" duas vezes
+    Quando clico em "Finalizar"
+    Então vejo o texto "R$ 0,00" em ".shipping"
+
+  # Bom: descreve a regra, e a tabela mostra os limites
+  Esquema do Cenário: Frete por valor da compra
+    Dado um carrinho de R$ <valor>
+    Quando calculo o frete
+    Então o frete é de R$ <frete>
+
+    Exemplos:
+      | valor | frete |
+      | 199   | 20    |
+      | 200   | 0     |
+```
+
+A linha `# language: pt` habilita as palavras-chave em português.
+
+## Exemplo executável: um mini-Cucumber
+
+Mostra o que a ferramenta faz: casar cada frase com um passo e passar os valores.
+
+```ruby run
+PASSOS = {}
+def passo(padrao, &bloco) = PASSOS[padrao] = bloco
+
+passo(/um carrinho de R\$ (\d+)/)   { |v| @valor = v.to_i }
+passo(/calculo o frete/)            { @frete = @valor >= 200 ? 0 : 20 }
+passo(/o frete é de R\$ (\d+)/)     { |f| raise "esperava #{f}, veio #{@frete}" unless @frete == f.to_i }
+
+def rodar(cenario)
+  mundo = Object.new # cada cenário começa limpo
+  cenario.lines(chomp: true).each do |linha|
+    padrao, bloco = PASSOS.find { |re, _| linha.match?(re) }
+    raise "passo não definido: #{linha}" unless padrao
+    mundo.instance_exec(*linha.match(padrao).captures, &bloco)
+  end
+  "passou"
+rescue => e
+  "falhou: #{e.message}"
+end
+
+puts rodar("Dado um carrinho de R$ 200\nQuando calculo o frete\nEntão o frete é de R$ 0")
+# => passou
+puts rodar("Dado um carrinho de R$ 199\nQuando calculo o frete\nEntão o frete é de R$ 0")
+# => falhou: esperava 0, veio 20
+```
+
+## Quando não usar
+
+Se só desenvolvedores leem os cenários, o Gherkin é uma camada a mais para manter. Um teste comum com bons nomes entrega o mesmo. O ganho do BDD está na **conversa** que descobre o caso esquecido, não na ferramenta.
+
+## Referências
+
+- [Cucumber: BDD](https://cucumber.io/docs/bdd/)
+- [Gherkin: referência (com idiomas)](https://cucumber.io/docs/gherkin/reference/)
+- [Dan North: Introducing BDD](https://dannorth.net/blog/introducing-bdd/)
+- [Reqnroll](https://reqnroll.net/)
+- Veja também: [TDD](../test-driven-development/test-driven-development.md)

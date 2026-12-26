@@ -6,7 +6,7 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 
 ## 1. O que é Backstage?
 
-* **Backstage** é uma plataforma de developer portal baseada em microsserviços e plugins, construída em Node.js e React.
+* **Backstage** é uma framework para montar portais de desenvolvedor, feito em Node.js e React e extensível por plugins. É projeto da CNCF.
 * **Objetivos**:
 
   1. **Catálogo unificado** de serviços, bibliotecas e documentação.
@@ -21,8 +21,8 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 * **Backstage App**: aplicação front-end React + API backend em Node.js (Framework Express).
 * **Plugins**: funcionalidades modulares (Catalog, Scaffolder, TechDocs, CI/CD, Auth).
 * **Catalog**: armazena metadados de entidades (Component, API, Resource) via arquivos YAML ou integração com Git.
-* **Scaffolder**: gera projetos e recursos usando templates declarativos (Handlebars).
-* **TechDocs**: exibe documentação Markdown/MDX renderizada via MkDocs.
+* **Scaffolder**: gera projetos e recursos usando templates declarativos (Nunjucks).
+* **TechDocs**: exibe documentação Markdown renderizada via MkDocs.
 * **Identity & Auth**: integra com OAuth2, LDAP, SAML ou JWT.
 * **Proxy**: back-end inclui proxy para acessos a APIs internas seguras.
 
@@ -30,8 +30,8 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 
 ## 3. Requisitos e Pré-requisitos
 
-* **Node.js** v14 ou superior.
-* **Yarn** ou npm.
+* **Node.js** em versão LTS ativa (22 ou 24).
+* **Yarn** (o projeto gerado usa Yarn).
 * **Docker** (opcional, para desenvolvimento com containers).
 * **Git** para versionamento e ingestão de metadados.
 * Acesso a **GitHub/GitLab/Bitbucket** via tokens API para integração.
@@ -40,18 +40,13 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 
 ## 4. Criação de um Backstage App
 
-1. Instale o CLI:
+1. Crie o projeto:
 
    ```bash
-   npm install -g @backstage/create-app
-   ```
-2. Crie o projeto:
-
-   ```bash
-   npx @backstage/create-app
+   npx @backstage/create-app@latest
    # Preencha nome, pacote, rota base
    ```
-3. Estrutura gerada:
+2. Estrutura gerada:
 
    ```text
    my-backstage/
@@ -64,10 +59,10 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
    ├── techdocs/         # config de documentação
    └── app-config.yaml   # configurações globais
    ```
-4. Executar localmente:
+3. Executar localmente:
 
    ```bash
-   yarn dev
+   yarn start
    ```
 
    * Acesse `http://localhost:3000`
@@ -87,8 +82,9 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
   spec:
     type: service
     lifecycle: production
-    owner: team@example.com
-    implementsApis:
+    owner: group:default/pagamentos
+    system: loja
+    providesApis:
       - example-api
   ```
 * No `app-config.yaml`, configure o `catalog` e `locations`:
@@ -97,7 +93,7 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
   catalog:
     locations:
       - type: url
-        target: https://raw.githubusercontent.com/org/repo/master/catalog-info.yaml
+        target: https://github.com/org/repo/blob/main/catalog-info.yaml
   ```
 * Configure introspeção via GitHub org:
 
@@ -105,9 +101,14 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
   catalog:
     providers:
       github:
-        orgs:
-          - target: github.com/my-org
+        minhaOrg:
+          organization: my-org
+          catalogPath: /catalog-info.yaml
+          filters:
             branch: main
+          schedule:
+            frequency: { minutes: 30 }
+            timeout: { minutes: 3 }
   ```
 
 ---
@@ -117,8 +118,7 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 1. Gere um plugin:
 
    ```bash
-   yarn backstage-cli plugin:generate
-   # Escolha nome e rotas
+   yarn new   # escolha frontend-plugin ou backend-plugin
    ```
 2. Estrutura do plugin:
 
@@ -152,25 +152,46 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
   kind: Template
   metadata:
     name: node-service
-    title: New Node Service
+    title: Novo serviço Node
   spec:
+    owner: group:default/plataforma
+    type: service
     parameters:
-      - title: Name
-        required: true
-        type: string
-        name: name
+      - title: Dados do serviço
+        required: [name, owner]
+        properties:
+          name:
+            type: string
+            title: Nome
+            pattern: '^[a-z][a-z0-9-]+$'
+          owner:
+            type: string
+            title: Time responsável
+            ui:field: OwnerPicker
     steps:
       - id: fetch
-        name: Fetch skeleton
+        name: Copiar o esqueleto
         action: fetch:template
         input:
-          url: ./template
+          url: ./skeleton
+          values:
+            name: ${{ parameters.name }}
+            owner: ${{ parameters.owner }}
       - id: publish
-        name: Publish
+        name: Criar o repositório
         action: publish:github
         input:
-          path: ${{ steps.fetch.output.directory }}
-          repoUrl: https://github.com/org/${{ parameters.name }}
+          repoUrl: github.com?owner=org&repo=${{ parameters.name }}
+      - id: register
+        name: Registrar no catálogo
+        action: catalog:register
+        input:
+          repoContentsUrl: ${{ steps.publish.output.repoContentsUrl }}
+          catalogInfoPath: /catalog-info.yaml
+    output:
+      links:
+        - title: Repositório
+          url: ${{ steps.publish.output.remoteUrl }}
   ```
 * Acesse em **Create...** no UI.
 
@@ -181,17 +202,26 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 * Configure MkDocs no `techdocs` plugin:
 
   ```yaml
+  # Desenvolvimento
   techdocs:
-    builder: 'local'
-    generators:
-      techdocs: '@backstage/techdocs-cli'
+    builder: local
+    generator: { runIn: docker }
+    publisher: { type: local }
+
+  # Produção: a CI gera e publica; o Backstage só lê
+  techdocs:
+    builder: external
+    publisher:
+      type: awsS3
+      awsS3: { bucketName: minha-org-techdocs }
   ```
 * Em cada repositório, adicione `docs/` com `mkdocs.yml`.
 * Executar:
 
   ```bash
-  yarn build-techdocs
-  yarn start
+  npx @techdocs/cli generate --no-docker
+  npx @techdocs/cli publish --publisher-type awsS3 \
+    --storage-name minha-org-techdocs --entity default/component/my-service
   ```
 
 ---
@@ -203,16 +233,17 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 
   ```yaml
   auth:
-    environment:
-      global:
-        providers:
-          github:
-            development:
-              clientId: ${GITHUB_CLIENT_ID}
-              clientSecret: ${GITHUB_CLIENT_SECRET}
-              callbackUrl: http://localhost:7007/auth/github/handler/frame
+    environment: production
+    providers:
+      github:
+        production:
+          clientId: ${GITHUB_CLIENT_ID}
+          clientSecret: ${GITHUB_CLIENT_SECRET}
+          signIn:
+            resolvers:
+              - resolver: usernameMatchingUserEntityName
   ```
-* Defina permissões de rota com `@requiresPermission` nos plugins.
+* Autorização: o **permission framework** consulta uma *policy* escrita por você e decide por usuário, ação e entidade.
 
 ---
 
@@ -220,22 +251,15 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 
 ### 10.1 Docker
 
-* Dockerfile padrão em `packages/backend/Dockerfile` e `packages/app/Dockerfile`.
+* Há um Dockerfile em `packages/backend`; por padrão o backend também serve o front-end, então basta **uma** imagem.
 * Compose para desenvolvimento:
 
-  ```yaml
-  version: '3'
-  services:
-    backend:
-      build: ./packages/backend
-      ports:
-        - 7007:7007
-    app:
-      build: ./packages/app
-      ports:
-        - 3000:3000
-      environment:
-        APP_CONFIG_app_baseUrl: http://localhost:3000
+  ```bash
+  yarn install --immutable
+  yarn tsc
+  yarn build:backend
+  docker image build . -f packages/backend/Dockerfile --tag backstage
+  docker run -p 7007:7007 --env-file .env backstage
   ```
 
 ### 10.2 Kubernetes (Helm)
@@ -244,10 +268,8 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 
   ```bash
   helm repo add backstage https://backstage.github.io/charts
-  helm install backstage backstage/backstage \
-    --set app.baseUrl=https://backstage.example.com \
-    --set auth.github.clientId=... \
-    --set auth.github.clientSecret=...
+  # Segredos vêm de um Secret do cluster, não de --set
+  helm install backstage backstage/backstage -f values.prod.yaml
   ```
 
 ---
@@ -266,7 +288,7 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 2. **Versione Entidades** no catálogo para rastreabilidade.
 3. **Automatize** publicação de templates e documentação.
 4. **Teste** plugins isoladamente com Jest e React Testing Library.
-5. **Atualize** dependências e Backstage LTS regularmente.
+5. **Atualize** dependências e o Backstage com `yarn backstage-cli versions:bump` (há versão todo mês; quanto mais atraso, pior a subida).
 6. **Reutilize** plugins oficiais e da comunidade antes de criar novos.
 7. **Implemente** monitoramento de performance (Web Vitals).
 
@@ -275,3 +297,49 @@ Este guia apresenta, de forma avançada, o **Backstage**, plataforma de desenvol
 ## Conclusão
 
 O Backstage facilita a descoberta, criação e operação de serviços em larga escala, centralizando informações e automação. Com sua arquitetura de plugins, é possível estender e personalizar para atender às necessidades de qualquer organização.
+
+---
+
+## O modelo do catálogo
+
+| Kind | O que representa | Exemplo |
+| --- | --- | --- |
+| Domain | Área do negócio | Pagamentos |
+| System | Conjunto que entrega uma função | Checkout |
+| Component | Peça de software | `checkout-api` |
+| API | Contrato entre componentes | OpenAPI do checkout |
+| Resource | Infraestrutura usada | Banco `checkout-db` |
+| Group / User | Quem é dono | Time Pagamentos |
+
+```yaml
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: checkout
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:default/pagamentos
+  definition:
+    $text: ./openapi.yaml
+```
+
+Com as relações preenchidas, o portal responde "se este banco cair, quem é afetado e quem eu chamo?".
+
+## Quando não vale a pena
+
+Com poucos times e poucas dezenas de serviços, um README por repositório e um `CODEOWNERS` resolvem. O Backstage é um **produto interno**: precisa de gente mantendo, atualizando e ouvindo os usuários. Há versões gerenciadas para quem não quer operar.
+
+## Armadilhas
+
+- **Catálogo desatualizado**: ninguém confia, ninguém usa. Descubra os repositórios automaticamente e cobre o `owner` na CI.
+- **Começar por plugins** em vez de por um problema. Comece por "quem é o dono deste serviço?".
+- **SQLite em memória em produção**: use PostgreSQL.
+- **Deixar o login de convidado ligado** fora do ambiente local.
+
+## Referências
+
+- [Backstage: documentação](https://backstage.io/docs/overview/what-is-backstage)
+- [Modelo do catálogo](https://backstage.io/docs/features/software-catalog/system-model)
+- [Escrever templates](https://backstage.io/docs/features/software-templates/writing-templates)
+- [Diretório de plugins](https://backstage.io/plugins)

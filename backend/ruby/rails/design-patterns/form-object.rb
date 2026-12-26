@@ -1,15 +1,30 @@
 class UserRegistrationForm
   include ActiveModel::Model
+  include ActiveModel::Attributes
 
-  attr_accessor :name, :email, :password
+  attribute :name, :string
+  attribute :email, :string
+  attribute :password, :string
+  attribute :company_name, :string
 
-  validates :name, :email, :password, presence: true
+  validates :name, :company_name, presence: true
+  validates :email, format: { with: URI::MailTo::EMAIL_REGEXP }
+  validates :password, length: { minimum: 12 }
 
+  # Uma tela, duas tabelas: ou grava as duas, ou nenhuma.
   def save
     return false unless valid?
-    User.create(name: name, email: email, password: password)
+
+    ActiveRecord::Base.transaction do
+      company = Company.create!(name: company_name)
+      company.users.create!(name: name, email: email, password: password)
+    end
+    true
+  rescue ActiveRecord::RecordInvalid => e
+    errors.merge!(e.record.errors)
+    false
   end
 end
 
-form = UserRegistrationForm.new(name: "Alice", email: "alice@example.com", password: "123456")
-form.save if form.valid?
+form = UserRegistrationForm.new(params.expect(user: %i[name email password company_name]))
+form.save ? redirect_to(root_path) : render(:new, status: :unprocessable_content)

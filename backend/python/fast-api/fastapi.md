@@ -6,9 +6,9 @@ Este guia apresenta de forma detalhada o **FastAPI**, um framework moderno e de 
 
 ## 1. O que é FastAPI?
 
-O **FastAPI** é um framework assíncrono para criar APIs RESTful e GraphQL em Python, lançado em 2018 por Sebastián Ramírez. Baseado em **Starlette** para a parte de networking e **Pydantic** para validação de dados, o FastAPI possui as seguintes características:
+O **FastAPI** é um framework para criar APIs em Python (REST por padrão; GraphQL com bibliotecas como o Strawberry), lançado em 2018 por Sebastián Ramírez. Baseado em **Starlette** para a parte de networking e **Pydantic** para validação de dados, o FastAPI possui as seguintes características:
 
-* **Alto desempenho**: comparável a frameworks em Go e Node.js utilizando Uvicorn/Hypercorn.
+* **Bom desempenho** em trabalho de I/O, entre os mais rápidos do Python. Em cálculo puro, o limite é o próprio Python.
 * **Validação automática**: utiliza Pydantic para validação de dados de entrada e saída.
 * **Documentação interativa**: gera documentação automática Swagger/OpenAPI disponível em `/docs` e Redoc em `/redoc`.
 * **Tipagem estática**: usa anotações de tipo Python para gerar validações e documentação.
@@ -21,7 +21,7 @@ O **FastAPI** é um framework assíncrono para criar APIs RESTful e GraphQL em P
 
 ### 2.1 Requisitos
 
-* Python 3.7 ou superior.
+* Python 3.10 ou superior.
 * idealmente um ambiente virtual (venv ou Conda).
 
 ### 2.2 Instalação
@@ -32,7 +32,7 @@ python3 -m venv venv
 source venv/bin/activate
 
 # Instalar FastAPI e Uvicorn para servidor ASGI
-pip install fastapi uvicorn
+pip install "fastapi[standard]" pyjwt   # inclui uvicorn, python-multipart e a CLI
 ```
 
 ### 2.3 Estrutura de Projeto Básica
@@ -71,7 +71,7 @@ def read_root():
 Rode a aplicação:
 
 ```bash
-uvicorn app.main:app --reload
+fastapi dev app/main.py   # ou: uvicorn app.main:app --reload
 ```
 
 * O servidor estará disponível em `http://127.0.0.1:8000/`.
@@ -128,7 +128,7 @@ app = FastAPI()
 
 @app.post("/items/")
 def create_item(item: Item):
-    item_dict = item.dict()
+    item_dict = item.model_dump()  # Pydantic v2; antes era .dict()
     if item.tax:
         total = item.price + item.tax
         item_dict.update({"total": total})
@@ -234,10 +234,13 @@ def read_items(db: Database = Depends(get_db)):
 # app/dependencies/auth.py
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+import os
+
+import jwt  # pip install pyjwt
+from jwt.exceptions import InvalidTokenError
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
-SECRET_KEY = "secretkey"
+SECRET_KEY = os.environ["JWT_SECRET"]  # 32 bytes ou mais, fora do código
 ALGORITHM = "HS256"
 
 def verify_token(token: str = Depends(oauth2_scheme)):
@@ -247,7 +250,7 @@ def verify_token(token: str = Depends(oauth2_scheme)):
         if username is None:
             raise HTTPException(status_code=401, detail="Token inválido")
         return username
-    except JWTError:
+    except InvalidTokenError:
         raise HTTPException(status_code=401, detail="Token inválido")
 
 @app.post("/token")
@@ -261,7 +264,8 @@ def read_users_me(username: str = Depends(verify_token)):
 ```
 
 * `OAuth2PasswordBearer` extrai token do cabeçalho `Authorization: Bearer <token>`.
-* `jose` faz codificação e decodificação JWT.
+* `pyjwt` codifica e decodifica o JWT. Informe sempre `algorithms`: é o que impede a troca de algoritmo.
+* A rota `/token` acima é só um esqueleto; o exemplo completo está no fim da nota.
 
 ### 6.2 CORS e Middleware de Segurança
 
@@ -277,7 +281,7 @@ app.add_middleware(
 )
 ```
 
-* Middleware deve ser adicionado antes de rotas para configurar CORS.
+* O último middleware adicionado é o primeiro a receber a requisição. Com `allow_credentials=True`, liste as origens; `"*"` não funciona.
 
 ---
 
@@ -296,7 +300,7 @@ async def add_process_time_header(request: Request, call_next):
     start_time = time.time()
     response = await call_next(request)
     process_time = time.time() - start_time
-n    response.headers["X-Process-Time"] = str(process_time)
+    response.headers["X-Process-Time"] = str(process_time)
     return response
 ```
 
@@ -305,16 +309,18 @@ n    response.headers["X-Process-Time"] = str(process_time)
 ### 7.2 Eventos de Inicialização e Finalização
 
 ```python
-@app.on_event("startup")
-async def on_startup():
-    # conectar a DB, inicializar conexões
-    pass
+from contextlib import asynccontextmanager
 
-@app.on_event("shutdown")
-async def on_shutdown():
-    # fechar conexões, limpar recursos
-    pass
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.http = httpx.AsyncClient(timeout=10)  # antes de receber requisições
+    yield
+    await app.state.http.aclose()                   # ao desligar
+
+app = FastAPI(lifespan=lifespan)
 ```
+
+> `@app.on_event("startup")` ainda funciona, mas está obsoleto.
 
 * Eventos são úteis para preparar recursos antes de servir requisições.
 
@@ -337,7 +343,7 @@ def send_notification(email: str, background_tasks: BackgroundTasks):
     return {"message": "Notificação agendada"}
 ```
 
-* `BackgroundTasks` permite executar funções após retornar resposta.
+* `BackgroundTasks` roda no mesmo processo, depois da resposta. Se o servidor cair, a tarefa se perde: para algo importante, use uma fila.
 
 ---
 
@@ -346,14 +352,13 @@ def send_notification(email: str, background_tasks: BackgroundTasks):
 ### 9.1 Instalando Dependências de Teste
 
 ```bash
-pip install pytest pytest-asyncio httpx
+pip install pytest httpx
 ```
 
 ### 9.2 Exemplo de Teste
 
 ```python
 # tests/test_main.py
-import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 
@@ -364,8 +369,7 @@ def test_read_root():
     assert response.status_code == 200
     assert response.json() == {"message": "Hello, FastAPI!"}
 
-@pytest.mark.asyncio
-async def test_create_item():
+def test_create_item():
     data = {"name": "Item1", "price": 10.5}
     response = client.post("/items/", json=data)
     assert response.status_code == 200
@@ -436,26 +440,27 @@ app.openapi = custom_openapi
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 4
 
 # Com Gunicorn e Uvicorn workers
-gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker
+gunicorn app.main:app -w 4 -k uvicorn_worker.UvicornWorker   # pip install uvicorn-worker
 ```
 
-* Geralmente, usa-se **Gunicorn** para gerenciar múltiplos processos e **Uvicorn** como worker ASGI.
+* O Uvicorn já gerencia vários processos sozinho. Em Kubernetes, rode **um** processo por container e escale os pods.
 
 ### 11.2 Dockerização
 
 ```dockerfile
-# Dockerfile\ nFROM python:3.9-slim
+FROM python:3.13-slim
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-CMD ["gunicorn", "app.main:app", "-w", "4", "-k", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:80"]
+USER nobody
+CMD ["fastapi", "run", "app/main.py", "--port", "8000"]
 ```
 
 ```bash
 # Build e run
 docker build -t fastapi-app .
-docker run -d -p 80:80 fastapi-app
+docker run -d -p 80:8000 fastapi-app
 ```
 
 ### 11.3 Deploy em Nuvem
@@ -469,10 +474,10 @@ docker run -d -p 80:80 fastapi-app
 ## 12. Integrações Comuns
 
 * **Banco de Dados Relacional**: SQLAlchemy, Tortoise ORM, Databases (async).
-* **Banco de Dados NoSQL**: MongoDB (Motor, Beanie), Redis (aioredis).
-* **Filas/ Mensageria**: Celery (RabbitMQ/Redis), Kafka-python.
+* **Banco de Dados NoSQL**: MongoDB (PyMongo assíncrono, Beanie), Redis (`redis.asyncio`).
+* **Filas/ Mensageria**: Celery (RabbitMQ/Redis), aiokafka.
 * **Autenticação/OAuth2**: OAuth2PasswordBearer, JWT, Auth0.
-* **ORMs Async**: SQLModel (criado pelo autor do FastAPI), GINO, Tortoise.
+* **ORMs Async**: SQLModel (criado pelo autor do FastAPI), SQLAlchemy 2 assíncrono, Tortoise.
 
 ---
 
@@ -494,3 +499,159 @@ docker run -d -p 80:80 fastapi-app
 ## 14. Conclusão
 
 O FastAPI é um framework poderoso para construir APIs rápidas, seguras e bem documentadas em Python. Aproveitando Python moderno, tipagem estática e as bibliotecas Starlette e Pydantic, o FastAPI agiliza desenvolvimento, garante alta performance e documentação automática. Este guia cobriu desde o básico até tópicos avançados para ajudá-lo a criar aplicações de produção robustas.
+
+---
+
+## `def` ou `async def`?
+
+| O que a rota faz | Use | Por quê |
+| --- | --- | --- |
+| Biblioteca com `await` (httpx, asyncpg) | `async def` | Não bloqueia |
+| Biblioteca comum que bloqueia (requests, SQLAlchemy síncrono) | `def` | O FastAPI roda em outra thread |
+| Cálculo pesado | Fila ou outro processo | Trava nos dois casos |
+
+O pior caso é bloquear **dentro** de `async def`: uma chamada lenta para o servidor inteiro.
+
+```python run
+import asyncio, time
+
+async def bloqueia(): time.sleep(0.05)
+async def coopera():  await asyncio.sleep(0.05)
+
+async def medir(f):
+    inicio = time.perf_counter()
+    await asyncio.gather(*(f() for _ in range(5)))
+    return time.perf_counter() - inicio
+
+print(asyncio.run(medir(bloqueia)) >= 0.25)  # => True
+print(asyncio.run(medir(coopera)) < 0.2)     # => True
+```
+
+## Exemplo completo: login, dono do recurso e teste
+
+```python
+# main.py
+import os
+from datetime import datetime, timedelta, timezone
+from typing import Annotated
+
+import jwt
+from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from pydantic import BaseModel, ConfigDict, Field
+
+app = FastAPI()
+SEGREDO = os.environ["JWT_SECRET"]
+oauth2 = OAuth2PasswordBearer(tokenUrl="token")
+
+NOTAS: dict[int, dict] = {}
+
+
+def verificar_senha(usuario: str, senha: str) -> bool:
+    # Na vida real: busque o hash no banco e compare com argon2 (pacote pwdlib)
+    return {"ana": "senha-de-teste", "bia": "senha-de-teste"}.get(usuario) == senha
+
+
+class NotaEntrada(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # recusa campo desconhecido
+    texto: str = Field(min_length=1, max_length=500)
+
+
+class NotaSaida(BaseModel):
+    id: int
+    texto: str
+
+
+@app.post("/token")
+def login(form: Annotated[OAuth2PasswordRequestForm, Depends()]):
+    if not verificar_senha(form.username, form.password):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Usuário ou senha inválidos")
+    expira = datetime.now(timezone.utc) + timedelta(minutes=15)
+    token = jwt.encode({"sub": form.username, "exp": expira}, SEGREDO, algorithm="HS256")
+    return {"access_token": token, "token_type": "bearer"}
+
+
+def usuario_atual(token: Annotated[str, Depends(oauth2)]) -> str:
+    try:
+        return jwt.decode(token, SEGREDO, algorithms=["HS256"],
+                          options={"require": ["sub", "exp"]})["sub"]
+    except jwt.InvalidTokenError:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token inválido",
+                            headers={"WWW-Authenticate": "Bearer"})
+
+
+Usuario = Annotated[str, Depends(usuario_atual)]
+
+
+@app.post("/notas", status_code=201, response_model=NotaSaida)
+def criar(nota: NotaEntrada, usuario: Usuario):
+    id_ = len(NOTAS) + 1
+    NOTAS[id_] = {"id": id_, "dono": usuario, **nota.model_dump()}
+    return NOTAS[id_]  # response_model remove o campo "dono"
+
+
+@app.get("/notas/{id_}", response_model=NotaSaida)
+def ler(id_: int, usuario: Usuario):
+    nota = NOTAS.get(id_)
+    if nota is None or nota["dono"] != usuario:
+        raise HTTPException(404, "Nota não encontrada")
+    return nota
+```
+
+```python
+# test_main.py
+import os
+
+os.environ.setdefault("JWT_SECRET", "somente-para-teste-0123456789abcdef")
+
+from fastapi.testclient import TestClient
+
+from main import app
+
+client = TestClient(app)
+
+
+def entrar(nome):
+    r = client.post("/token", data={"username": nome, "password": "senha-de-teste"})
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def test_cada_um_ve_so_o_que_e_seu():
+    ana, bia = entrar("ana"), entrar("bia")
+    r = client.post("/notas", json={"texto": "oi"}, headers=ana)
+    assert r.status_code == 201
+    assert "dono" not in r.json()
+    url = f"/notas/{r.json()['id']}"
+    assert client.get(url, headers=ana).status_code == 200
+    assert client.get(url, headers=bia).status_code == 404
+    assert client.get(url).status_code == 401
+
+
+def test_recusa_campo_desconhecido():
+    r = client.post("/notas", json={"texto": "oi", "dono": "bia"}, headers=entrar("ana"))
+    assert r.status_code == 422
+```
+
+## Trocar dependências no teste
+
+```python
+app.dependency_overrides[usuario_atual] = lambda: "ana"  # pula o login
+...
+app.dependency_overrides.clear()
+```
+
+## Armadilhas
+
+- **`await` esquecido**: a rota devolve uma corrotina e dá erro de serialização.
+- **Devolver o objeto do ORM sem `response_model`**: pode vazar o hash da senha.
+- **Estado em variável global** com vários workers: cada processo tem a sua cópia.
+- **Ordem das rotas**: `/users/me` precisa vir antes de `/users/{id}`.
+- **`print(e)` no `detail`**: mostra detalhe interno para quem chamou.
+
+## Referências
+
+- [FastAPI: documentação (em português)](https://fastapi.tiangolo.com/pt/)
+- [Concorrência e async/await](https://fastapi.tiangolo.com/pt/async/)
+- [Pydantic](https://docs.pydantic.dev/latest/)
+- [Starlette](https://www.starlette.io/)
+- Veja também: [APIs](../../../apis/apis.md), [JWT](../../../auth/jwt/jwt.md), [Django](../django/django.md)

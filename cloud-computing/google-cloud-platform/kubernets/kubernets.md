@@ -1,82 +1,130 @@
-# Kubernets
+# Kubernetes
 
-Kubernetes (ou **K8s**) é uma plataforma de orquestração de **containers**. Ele automatiza o **deploy**, o **escalonamento** (aumento ou diminuição de recursos), o **monitoramento** e a **gestão de aplicações containerizadas**, como as que rodam em **Docker**.
+Orquestra contêineres em um conjunto de máquinas. Você declara o **estado desejado** ("três cópias desta imagem"), e ele trabalha sem parar para manter a realidade igual.
 
-Em termos simples: se você tem várias aplicações rodando em containers, o Kubernetes ajuda a organizá-las, distribuir a carga, garantir que fiquem no ar (mesmo se algo falhar), escalar conforme a demanda e facilitar atualizações.
+![Kubernetes](_assets/kubernetes.jpg)
 
-Alguns conceitos importantes no Kubernetes:
+## A ideia central: reconciliação
 
-- **Pod**: a menor unidade de execução, geralmente contém um ou mais containers.
-- **Node**: uma máquina (física ou virtual) onde os Pods são executados.
-- **Cluster**: conjunto de nodes gerenciado pelo Kubernetes.
-- **Deployment**: define como sua aplicação deve ser executada, atualizada, etc.
-- **Service**: expõe a aplicação para o mundo externo ou dentro do cluster.
+```ruby run
+# Todo controlador do Kubernetes é uma versão deste laço.
+def reconciliar(desejado, atuais)
+  falta = desejado - atuais.size
+  if falta.positive? then atuais + Array.new(falta) { |i| "novo-#{i + 1}" }
+  else atuais.first(desejado)
+  end
+end
 
-Imagina que você tem uma aplicação web feita em Node.js, empacotada em um **container Docker**. Agora você quer rodar essa aplicação em produção com **alta disponibilidade** (ou seja, não cair se uma instância der pau) e com possibilidade de **escalar** quando tiver muito acesso.
+p reconciliar(3, ["a", "b"])      # => ["a", "b", "novo-1"]
+p reconciliar(2, ["a", "b", "c"]) # => ["a", "b"]
+```
 
-### Sem Kubernetes:
+Por isso apagar um Pod à mão não o elimina: o laço cria outro.
 
-Você teria que subir vários containers manualmente, configurar balanceamento de carga, garantir que tudo volte ao ar se algum container parar, e fazer atualizações sem derrubar o serviço. Um baita trampo.
+## Vocabulário
 
-### Com Kubernetes:
+| Peça | O que é |
+| --- | --- |
+| **Pod** | um ou mais contêineres que vivem juntos; descartável |
+| **Deployment** | mantém N Pods iguais e troca de versão aos poucos |
+| **Service** | endereço fixo para um grupo de Pods |
+| **Ingress / Gateway API** | entrada HTTP: domínio, caminho, TLS |
+| **ConfigMap / Secret** | configuração e segredos |
+| **StatefulSet** | Pods com identidade e disco próprios (bancos) |
+| **Job / CronJob** | tarefas que terminam |
+| **HPA** | muda o número de Pods conforme a carga |
+| **Namespace** | divisão lógica do cluster |
+| **Node** | a máquina |
 
-Você só precisa dizer algo como:
-
-> “Quero 3 réplicas da minha aplicação Node.js rodando nesse container, com um serviço exposto na porta 80, e se algum Pod morrer, suba outro.”
-> 
-
-E o Kubernetes faz tudo isso automaticamente.
-
-### Exemplo (Deployment YAML):
+## Exemplo pronto para produção
 
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: minha-app
+  name: api
 spec:
   replicas: 3
   selector:
-    matchLabels:
-      app: minha-app
+    matchLabels: { app: api }
   template:
     metadata:
-      labels:
-        app: minha-app
+      labels: { app: api }
     spec:
       containers:
-      - name: minha-app
-        image: meu-usuario/meu-container:latest
-        ports:
-        - containerPort: 3000
-
-```
-
-Esse arquivo diz para o Kubernetes:
-
-> “Suba 3 instâncias do container meu-usuario/meu-container, que escuta na porta 3000”.
-> 
-
-Depois disso, você ainda criaria um **Service** para expor isso pra fora do cluster:
-
-```yaml
+        - name: api
+          image: ghcr.io/empresa/api:1.4.2     # versão fixa, nunca :latest
+          ports: [{ containerPort: 3000 }]
+          envFrom: [{ secretRef: { name: api-env } }]
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }   # reserva: decide em que node cabe
+            limits: { memory: 256Mi }                # passou disso, OOMKilled
+          readinessProbe:                            # pode receber tráfego?
+            httpGet: { path: /ready, port: 3000 }
+          livenessProbe:                             # travou? reinicie
+            httpGet: { path: /live, port: 3000 }
+            periodSeconds: 20
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+---
 apiVersion: v1
 kind: Service
 metadata:
-  name: minha-app-service
+  name: api
 spec:
-  type: LoadBalancer
-  selector:
-    app: minha-app
-  ports:
-    - port: 80
-      targetPort: 3000
-
+  selector: { app: api }
+  ports: [{ port: 80, targetPort: 3000 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api }
+  minReplicas: 3
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }
 ```
 
-Esse Service diz:
+## Rodar no computador
 
-> “Redirecione o tráfego da porta 80 para os Pods da minha app, que escutam na 3000”.
-> 
+```bash
+kind create cluster
+kubectl apply -f api.yaml
+kubectl port-forward service/api 8080:80
+```
 
-Quer que eu te mostre como testar algo assim localmente com o **Minikube** ou **Kind** (ferramentas pra simular um cluster Kubernetes no seu computador)?
+## Investigar um problema
+
+| Situação | Comando |
+| --- | --- |
+| Visão geral | `kubectl get pods -o wide` |
+| `Pending`, `ImagePullBackOff` | `kubectl describe pod NOME` (veja *Events*) |
+| `CrashLoopBackOff` | `kubectl logs NOME --previous` |
+| Entrar no contêiner | `kubectl exec -it NOME -- sh` |
+| Imagem sem shell | `kubectl debug -it NOME --image=busybox` |
+| Desfazer uma versão | `kubectl rollout undo deployment/api` |
+
+## Vale a pena?
+
+Faz sentido com vários serviços, vários times e alguém para cuidar do cluster. **Para uma aplicação só**, Cloud Run, ECS ou uma VM com Docker Compose custam menos em dinheiro e atenção.
+
+## Armadilhas
+
+- **`livenessProbe` que consulta o banco:** o banco fica lento, todos os Pods reiniciam juntos e a queda piora. Dependências vão no *readiness*.
+- **Sem `requests`:** o agendador lota a máquina.
+- **Secret** é base64, não criptografia. Ligue a criptografia em repouso ou use um cofre externo.
+- Aplicação que ignora `SIGTERM` perde requisições a cada deploy.
+
+## Continue
+
+[Helm](helm.md) · [OpenShift](../../red-hat/openshift/openshift.md) · [Deploy](../../../deploy/deploy.md)
+
+## Referências
+
+- [Kubernetes: conceitos (em português)](https://kubernetes.io/pt-br/docs/concepts/)
+- [kind: Kubernetes em Docker](https://kind.sigs.k8s.io/)
+- [Boas práticas de probes](https://kubernetes.io/docs/concepts/configuration/liveness-readiness-startup-probes/)

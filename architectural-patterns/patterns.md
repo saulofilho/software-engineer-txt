@@ -1,25 +1,59 @@
-Here's a quick breakdown of 7 key patterns:
+# Sete padrões de arquitetura em resumo
 
-- Layered Architecture
-Also called n-tier. Separates concerns into layers: presentation, business logic, persistence, ano database. Easy to understand and implement.
+Mapa rápido, com link para o estudo de cada um. Para a comparação longa, veja [Arquiteturas de Software](software-architectures.md).
 
-- Microservices
-Breaks down an application into small, independent services. Each service owns its data and can be deployed individually. Scales well but adds complexity.
+| Padrão | Ideia | Ganha | Paga |
+| --- | --- | --- | --- |
+| **Camadas (n-tier)** | apresentação → negócio → persistência → banco | fácil de entender | mudança simples atravessa todas |
+| **[Microsserviços](microservices/microservices.md)** | serviços pequenos, cada um com seu dado | publicação independente | rede, operação, consistência |
+| **Monólito** | uma unidade só | simples de criar, testar e publicar | exige disciplina ao crescer |
+| **[Orientada a eventos](event-driven-architecture/event-driven-architecture.md)** | reagir a fatos por um broker | baixo acoplamento, absorve picos | difícil de seguir o fluxo |
+| **[MVC](mvc/mvc.md)** | controller recebe, model decide, view mostra | padrão conhecido na web | incha com regra de negócio |
+| **[SOA](service-oriented-architecture/service-oriented-architecture-soa.md)** | serviços da empresa ligados por um barramento | integra legados | barramento vira gargalo |
+| **Primário-réplica** (antes *master-slave*) | um escreve, os outros copiam | leitura escala, há reserva | réplica atrasada |
 
-- Monolithic Architecture
-A single unit that handles all concerns: Ul, business logic, and data. Easier to start with but harder to scale and maintain as it grows.
+## Como escolher
 
-- Event-Driven Architecture
-Services react to events rather than direct calls.
-Great for real-time systems and loose coupling.
-Producers emit events, consumers subscribe to them via an event broker.
+1. **Um time, produto novo:** monólito em camadas ou MVC.
+2. **Regra de negócio pesada:** [hexagonal](hexagonal/hexagonal.md) ou [clean](clean-architecture/clean-architecture.md), ainda em um monólito.
+3. **Muitos interessados no mesmo fato, ou picos:** eventos.
+4. **Muitos times se atrapalhando:** microsserviços.
 
-- MVC (Model-View-Controller)
-Splits an application into three components. Controller handles input, model manages data, view displays data. Popular in web development.
+Eles se combinam: um microsserviço pode ser hexagonal por dentro, usar MVC na borda e publicar eventos.
 
-- SOA (Service-Oriented Architecture)
-Applications communicate through a centralized
-Enterprise Service Bus. Good for large systems where services need to be reused across platforms.
+## Primário-réplica: ler o que acabou de escrever
 
-- Master-Slave
-One master node delegates work to one or more slave nodes. Useful for replication, database syncing, or workload distribution.
+A réplica costuma atrasar alguns milissegundos. O usuário salva o perfil, a página seguinte lê da réplica e mostra o antigo.
+
+```ruby run
+class Banco
+  def initialize = (@primario, @replica, @ultima_escrita = {}, {}, {})
+
+  def escrever(usuario, valor, agora)
+    @primario[usuario] = valor
+    @ultima_escrita[usuario] = agora
+  end
+
+  def replicar = @replica = @primario.dup
+
+  # Quem escreveu há pouco lê do primário.
+  def ler(usuario, agora)
+    recente = @ultima_escrita[usuario] && agora - @ultima_escrita[usuario] < 2
+    (recente ? @primario : @replica)[usuario]
+  end
+end
+
+b = Banco.new
+b.escrever(:ana, "v1", 0)
+b.replicar
+b.escrever(:ana, "v2", 10)
+p b.ler(:ana, 11) # => "v2"
+p b.ler(:ana, 13) # => "v1"
+```
+
+Na segunda leitura a réplica ainda não recebeu a mudança: a janela de 2 segundos foi curta demais. O Rails usa essa mesma técnica, e o tempo é configurável.
+
+## Referências
+
+- [Azure: estilos de arquitetura](https://learn.microsoft.com/azure/architecture/guide/architecture-styles/)
+- [Rails: vários bancos de dados](https://guides.rubyonrails.org/active_record_multiple_databases.html)

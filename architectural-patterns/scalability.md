@@ -1,51 +1,84 @@
-### Load Balancer
+# Escalabilidade
 
-- Sim, quase sempre tem. Pode ser um ELB (AWS), NGINX, HAProxy ou outro.
-- Ele é quem faz o roteamento das requisições externas para os serviços internos.
-- Normalmente usado junto de um proxy reverso para balancear e proteger APIs.
+Capacidade de atender mais carga **acrescentando recursos**, sem reescrever o sistema.
 
----
+- **Vertical:** uma máquina maior. Simples, sem mudar o código, com teto.
+- **Horizontal:** mais máquinas. Sem teto claro, mas exige que qualquer uma atenda qualquer requisição (**stateless**): sessão no Redis, arquivos no S3, nada no disco local.
 
-### ✅ Proxy Reverso
+## Ordem que costuma funcionar
 
-- Pode ser o próprio Load Balancer ou um componente à parte (NGINX, Traefik, Envoy).
-- Faz terminação de SSL, autenticação de requests, controle de rate limit, e roteamento inteligente.
-- Em Kubernetes é comum usar um **Ingress Controller** (que é basicamente um proxy reverso gerenciado).
+Meça primeiro. Quase sempre o gargalo é o banco, e uma consulta sem índice não se resolve com mais servidores.
 
----
+1. Índices e N+1
+2. Cache
+3. Trabalho pesado em fila
+4. Mais instâncias da aplicação atrás de um load balancer
+5. Réplicas de leitura
+6. Particionar ou fazer [sharding](../database/sharding.md)
 
-### ✅ Redundância de Banco de Dados
+## As peças
 
-- Sempre recomendado, principalmente com clusters (Postgres com Patroni, MySQL com Group Replication, MongoDB ReplicaSet, etc.).
-- Replicação síncrona ou assíncrona, dependendo do caso.
-- Alta disponibilidade via failover automático ou manual.
+### Load balancer
 
----
+Distribui as requisições e tira de circulação quem não responde ao *health check*. ALB/NLB (AWS), NGINX, HAProxy. Detalhes em [Load Balancer](../iac-Infrastructure-as-code/load-balancer/load-balancer.md).
 
-### ✅ Auto-scaling
+### Proxy reverso
 
-- Kubernetes faz auto-scaling de pods automaticamente (HPA - Horizontal Pod Autoscaler).
-- Infraestrutura (máquinas virtuais ou nodes) geralmente escalada com Terraform + auto-scaling groups (AWS, GCP).
-- Pode ser baseado em CPU, memória, filas, ou métricas customizadas (como latência ou throughput).
+Pode ser o próprio load balancer ou uma peça à parte (NGINX, Traefik, Envoy). Termina o TLS, limita taxa e roteia por caminho. No Kubernetes, é o papel do Ingress Controller ou da Gateway API.
 
----
+### Redundância de banco
 
-### ✅ Kubernetes + Skaffold + Terraform
+- **Síncrona:** o commit espera a réplica. Não perde dados, fica mais lento.
+- **Assíncrona:** rápido, mas o *failover* pode perder os últimos segundos.
+- PostgreSQL com Patroni, MySQL com Group Replication, MongoDB com Replica Set, ou o serviço gerenciado.
 
-- **Terraform** provisiona a infra (rede, VPC, clusters, bancos, balancers).
-- **Kubernetes** orquestra os containers e mantém os serviços funcionando.
-- **Skaffold** facilita o ciclo de desenvolvimento (build, deploy e teste local e em clusters).
+### Auto-scaling
 
----
+- **Pods:** HPA, por CPU, memória ou métrica própria. O tamanho da fila é ótimo sinal para workers (KEDA faz isso).
+- **Máquinas:** Cluster Autoscaler, Karpenter ou *auto-scaling groups*.
+- Leva de segundos a minutos: não salva de um pico instantâneo. Deixe folga e aqueça antes de eventos previstos.
 
-### ✅ Comunicação entre as peças
+### Infraestrutura
 
-Pode ter uma combinação de:
+**Terraform** cria rede, cluster e banco; **Kubernetes** mantém os contêineres; **Skaffold** ou Tilt encurtam o ciclo local.
 
-1. **HTTP/REST** - Clássico, simples, direto.
-2. **gRPC** - Se precisar de performance e comunicação binária.
-3. **Mensageria** - Se for desacoplado ou assíncrono:
-    - **Kafka** para *event streaming*.
-    - **RabbitMQ** para filas tradicionais.
-    - **SNS/SQS** (AWS) para pub/sub e filas simples.
-4. **Service Mesh** - (opcional) Istio ou Linkerd para gerenciar comunicações internas, segurança e observabilidade.
+### Comunicação
+
+| Forma | Quando |
+| --- | --- |
+| HTTP/REST | padrão, público, simples |
+| gRPC | interno, muito volume, contrato forte |
+| Fila (SQS, RabbitMQ) | trabalho para fazer depois |
+| Log de eventos (Kafka) | muitos leitores, reler o passado |
+| Service mesh (Istio, Linkerd) | muitos serviços, mTLS e tráfego centralizados |
+
+## Exemplo: quantas instâncias?
+
+A **lei de Little** diz: requisições simultâneas = taxa × tempo de cada uma.
+
+```ruby run
+def instancias(req_por_s:, tempo_s:, threads:, folga: 0.7)
+  simultaneas = req_por_s * tempo_s
+  (simultaneas / (threads * folga)).ceil
+end
+
+p instancias(req_por_s: 400, tempo_s: 0.2, threads: 20)  # => 6
+p instancias(req_por_s: 400, tempo_s: 0.05, threads: 20) # => 2
+```
+
+Baixar o tempo de 200 ms para 50 ms reduziu de 6 para 2 instâncias: otimizar também é escalar. A `folga` existe porque perto de 100% de uso a espera dispara.
+
+Confira também o banco: 6 instâncias × 20 threads são 120 conexões, acima do padrão de 100 do PostgreSQL. Daí o PgBouncer.
+
+## Armadilhas
+
+- **Cache stampede:** a chave expira e mil requisições recalculam juntas. Use trava ou renovação antecipada.
+- **Afinidade de sessão** (*sticky sessions*) esconde estado local e desequilibra a carga.
+- **Média engana:** acompanhe p95 e p99.
+- **Lei de Amdahl:** a parte que não paraleliza define o limite.
+
+## Referências
+
+- [Scalability for Dummies](https://web.archive.org/web/20221030091841/http://www.lecloud.net/tagged/scalability/chrono)
+- [The Twelve-Factor App](https://12factor.net/pt_br/)
+- [Google SRE Book: sobrecarga](https://sre.google/sre-book/handling-overload/)

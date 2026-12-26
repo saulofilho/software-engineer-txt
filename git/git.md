@@ -19,7 +19,7 @@ Git organiza dados em **objetos** imutáveis:
 * **Commit**: ponteiro para uma tree, metadados (autor, mensagem, pais).
 * **Tag**: ponteiro anotado para um commit (opcional).
 
-Cada objeto é armazenado em `.git/objects`, nomeado pelo hash SHA-1 (ou SHA-256 em versões recentes).
+Cada objeto é armazenado em `.git/objects`, nomeado pelo hash SHA-1 (SHA-256 é opcional, em repositórios criados com `--object-format=sha256`).
 
 ---
 
@@ -57,9 +57,8 @@ git pull                # atualiza branch local
 ```bash
 git branch             # lista branches locais
 git branch feature/X   # cria branch
-git checkout feature/X # muda para branch
-# ou
-git switch -c feature/X
+git switch feature/X   # muda para branch (antes: git checkout)
+git switch -c feature/Y  # cria e já muda
 ```
 
 ### Mesclar e reconciliar
@@ -102,7 +101,7 @@ git cherry-pick <commit>  # traz commit específico para o branch atual
 * **Stash**: guarda mudanças não commitadas
 
 ```bash
-git stash save "WIP"
+git stash push -u -m "WIP"   # -u inclui arquivos novos
 git stash list
 git stash pop
 ```
@@ -111,7 +110,7 @@ git stash pop
 
 ```bash
 git reflog
-git checkout HEAD@{3}
+git switch -c resgate HEAD@{3}  # cria branch no ponto antigo
 ```
 
 ---
@@ -163,13 +162,13 @@ npm test || exit 1
 * `git bisect`: busca binária para encontrar commit que introduziu bug.
 * `git blame`: mostra autor e linha de código.
 * `git archive`: empacota versões.
-* `git gc --aggressive`: limpa e compacta objetos.
+* `git gc`: compacta objetos. Roda sozinho; `--aggressive` raramente compensa.
 
 ---
 
 ## 12. Manutenção e Performance
 
-* **Repacking**: `git repack -a -d --depth=250 --window=250`.
+* **Manutenção automática**: `git maintenance start` agenda as tarefas em segundo plano.
 * **Shallow clone**: `git clone --depth 1`.
 * **Prune**: `git remote prune origin` remove refs obsoletos.
 
@@ -194,8 +193,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - run: npm install
+      - uses: actions/checkout@v7
+      - run: npm ci
       - run: npm test
 ```
 
@@ -214,3 +213,89 @@ jobs:
 ## Conclusão
 
 Dominar Git envolve entender suas estruturas internas e fluxos de trabalho, além de boas práticas que garantem histórico limpo e colaboração eficaz.
+
+---
+
+## Como desfazer
+
+| Quero desfazer | Comando | Perde trabalho? |
+| --- | --- | --- |
+| `git add` | `git restore --staged arquivo` | Não |
+| Mudança não commitada no arquivo | `git restore arquivo` | **Sim** |
+| Último commit, mantendo as mudanças | `git reset --soft HEAD~1` | Não |
+| Mensagem do último commit (não enviado) | `git commit --amend` | Não |
+| Commit já enviado | `git revert <sha>` | Não: cria o commit inverso |
+| Branch apagada ou `reset --hard` errado | `git reflog` e `git switch -c resgate <sha>` | Recupera o que foi commitado |
+
+Mudança que nunca foi para um commit, stash ou `add` não está no Git. O reflog não a traz de volta.
+
+## Exemplo: achar o commit culpado sozinho
+
+```bash
+git bisect start
+git bisect bad HEAD
+git bisect good v1.4.0
+git bisect run npm test    # 0 = bom, 125 = pular, outro código = ruim
+git bisect reset
+```
+
+São `log₂(n)` testes: cerca de 10 para mil commits.
+
+## Exemplo: ver os objetos por dentro
+
+```bash
+mkdir estudo && cd estudo && git init -q
+echo "olá" > a.txt && git add a.txt && git commit -qm "primeiro"
+
+git cat-file -t HEAD           # commit
+git cat-file -p HEAD           # tree, autor, mensagem
+git cat-file -p 'HEAD^{tree}'  # 100644 blob <sha>  a.txt
+git cat-file -p HEAD:a.txt     # olá
+```
+
+Um branch é só um arquivo com 40 caracteres: `git rev-parse main`. Por isso criar branch é instantâneo.
+
+## Exemplo executável: o SHA de um arquivo
+
+```python run
+import hashlib
+
+def blob_sha(conteudo: bytes) -> str:
+    return hashlib.sha1(b'blob %d\0' % len(conteudo) + conteudo).hexdigest()
+
+print(blob_sha(b'hello\n'))  # => ce013625030ba8dba906f756967f9e9ca394464a
+print(blob_sha(b''))         # => e69de29bb2d1d6434b8b29ae775ad8c2e48c5391
+```
+
+Confira com `echo hello | git hash-object --stdin`. O nome depende só do conteúdo: dois arquivos iguais ocupam um objeto.
+
+## Merge ou rebase?
+
+- **Merge** preserva a história como aconteceu.
+- **Rebase** reescreve os commits sobre outra base e deixa a linha reta. Cada commit ganha outro SHA.
+- Regra segura: rebase só em commits que ninguém mais usou.
+- Depois do rebase, envie com `git push --force-with-lease`. Ele recusa se o remoto tiver mudanças que você não viu; o `--force` simples as apaga.
+
+## Vários branches abertos ao mesmo tempo
+
+```bash
+git worktree add ../projeto-hotfix main
+```
+
+Outra pasta, mesmo repositório: dá para corrigir uma urgência sem mexer no que está pela metade.
+
+## Armadilhas
+
+- **Senha ou chave commitada**: considere vazada e troque. Reescrever a história (`git filter-repo`) vem depois.
+- **`.gitignore` não tira o que já está versionado**: use `git rm --cached arquivo`.
+- **`git pull` criando merges à toa**: `git config --global pull.rebase true` ou `pull.ff only`.
+- **Arquivo grande**: fica na história para sempre. Use Git LFS.
+- **`git add .` sem olhar**: prefira `git add -p`, que mostra pedaço por pedaço.
+
+## Referências
+
+- [Pro Git (livro, em português)](https://git-scm.com/book/pt-br/v2)
+- [Git: referência dos comandos](https://git-scm.com/docs)
+- [GitHub Docs: remover dados sensíveis](https://docs.github.com/pt/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
+- [Oh Shit, Git!?! (em português)](https://ohshitgit.com/pt_BR)
+- Veja também: [Versionamento](../computer/versionamento-software/versionamento.md)

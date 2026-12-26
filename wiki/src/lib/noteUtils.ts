@@ -2,11 +2,47 @@ import type { GraphLink, GraphNode, Note } from '../types';
 
 export const WIKI_LINK_REGEX = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
 
+const REPO = 'saulofilho/software-engineer-txt';
+
+/** Aplica `fn` só ao texto; blocos e trechos de código ficam intactos. */
+function outsideCode(content: string, fn: (text: string) => string): string {
+  return content
+    .split(/(^ *```[\s\S]*?^ *```[^\n]*$|`[^`\n]+`)/gm)
+    .map((part, i) => (i % 2 ? part : fn(part)))
+    .join('');
+}
+
+function resolvePath(notePath: string, target: string): string {
+  const parts = notePath.split('/').slice(0, -1);
+  for (const piece of target.split('/')) {
+    if (piece === '..') parts.pop();
+    else if (piece && piece !== '.') parts.push(piece);
+  }
+  return parts.join('/');
+}
+
+export function headingId(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .trim()
+    .replace(/\s/g, '-');
+}
+
+/** Link relativo do repositório: abre a nota no atlas ou o arquivo no GitHub. */
+export function resolveRepoLink(href: string, notePath: string, notesByPath: Map<string, Note>): string {
+  if (/^([a-z][a-z0-9+.-]*:|#|\/\/)/i.test(href)) return href;
+  const path = resolvePath(notePath, decodeURIComponent(href.split('#')[0]));
+  const note = notesByPath.get(path);
+  if (note) return `#wiki-note-${note.id}`;
+  return `https://github.com/${REPO}/blob/main/${encodeURI(path)}`;
+}
+
 export function replaceWikiLinksForRender(
   content: string,
   notesByTitle: Map<string, Note>
 ): string {
-  return content.replace(WIKI_LINK_REGEX, (_match, title: string, alias?: string) => {
+  return outsideCode(content, (text) => text.replace(WIKI_LINK_REGEX, (_match, title: string, alias?: string) => {
     const cleanTitle = title.trim();
     const displayText = alias ? alias.trim() : cleanTitle;
     const note = notesByTitle.get(cleanTitle.toLowerCase());
@@ -14,7 +50,7 @@ export function replaceWikiLinksForRender(
       return `[${displayText}](#wiki-note-${note.id})`;
     }
     return `[${displayText} ?](#wiki-create-${encodeURIComponent(cleanTitle)})`;
-  });
+  }));
 }
 
 export function getBacklinks(notes: Note[], noteId: string): Note[] {
@@ -69,9 +105,12 @@ export function buildGraphData(notes: Note[]): { nodes: GraphNode[]; links: Grap
       if (target) target.val += 1;
     }
 
-    const wikiMatches = note.content.matchAll(WIKI_LINK_REGEX);
-    for (const match of wikiMatches) {
-      const title = match[1].trim();
+    const titles: string[] = [];
+    outsideCode(note.content, (text) => {
+      for (const match of text.matchAll(WIKI_LINK_REGEX)) titles.push(match[1].trim());
+      return text;
+    });
+    for (const title of titles) {
       if (notesByTitle.has(title.toLowerCase())) continue;
       const conceptId = `concept-${title.toLowerCase().replace(/\s+/g, '-')}`;
       if (!nodesMap.has(conceptId)) {
@@ -104,14 +143,11 @@ export function buildGraphData(notes: Note[]): { nodes: GraphNode[]; links: Grap
 }
 
 export function rewriteContentAssetUrls(content: string, notePath: string): string {
-  const dir = notePath.includes('/') ? notePath.slice(0, notePath.lastIndexOf('/')) : '';
-  return content.replace(
+  return outsideCode(content, (text) => text.replace(
     /!\[([^\]]*)\]\((?!https?:|data:|#)([^)]+)\)/g,
     (_m, alt: string, src: string) => {
-      const cleaned = src.replace(/^\.\//, '');
-      const assetPath = dir ? `${dir}/${cleaned}` : cleaned;
-      const url = `https://raw.githubusercontent.com/saulofilho/software-engineer-txt/main/${assetPath}`;
+      const url = `https://raw.githubusercontent.com/${REPO}/main/${resolvePath(notePath, src)}`;
       return `![${alt}](${url})`;
     }
-  );
+  ));
 }

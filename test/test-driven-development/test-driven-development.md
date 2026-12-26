@@ -18,7 +18,7 @@ Test-Driven Development é uma prática de desenvolvimento ágil proposta por Ke
 
 * **Design Orientado a Testes**: força API simples e coesa.
 * **Feedback Imediato**: detecta regressões rapidamente.
-* **Código com Menos Bugs**: cobertura alta de casos críticos.
+* **Menos regressões**: o que tem teste não quebra em silêncio.
 * **Documentação Viva**: os testes servem como especificação.
 
 ---
@@ -31,7 +31,7 @@ Test-Driven Development é uma prática de desenvolvimento ágil proposta por Ke
 | Green    | Implementar o mínimo para satisfazer o teste.        |
 | Refactor | Eliminar duplicação, melhorar legibilidade e design. |
 
-*Dica*: mantenha cada iteração rápida (<5s) para teste + produção.
+*Dica*: a suíte que você roda a cada passo deve levar poucos segundos; a volta completa, poucos minutos.
 
 ---
 
@@ -41,14 +41,15 @@ Test-Driven Development é uma prática de desenvolvimento ágil proposta por Ke
 2. **Integration Tests**: testam interação entre módulos (bancos, APIs).
 3. **Functional/Acceptance Tests**: validam requisitos de alto nível (BDD).
 
-Mantém-se a regra: **75% unit** : 25% integration.
+Não existe proporção oficial. A pirâmide de testes sugere muitos testes rápidos na base e poucos de ponta a ponta no topo.
 
 ---
 
 ## 5. Mocks, Stubs e Fakes
 
 * **Stub**: retorna dados pré-definidos; não verifica interação.
-* **Mock**: objeto espião que verifica comportamentos (métodos chamados, argumentos).
+* **Mock**: já nasce com a expectativa de quais chamadas deve receber e falha se elas não vierem.
+* **Spy**: registra as chamadas para o teste conferir depois.
 * **Fake**: implementação simplificada (ex: banco em memória).
 
 Use com parcimônia para evitar testes frágeis.
@@ -77,7 +78,7 @@ Ciclo:
 
 ```bash
 npm test -- --watch
-# Red: falha teste sem funcoes.js
+# Red: escreva funcoes.test.js antes; falha porque funcoes.js não existe
 # Green: implementa sum e salva até ficar verde
 # Refactor: ajustar formatação, extrair constantes
 ```
@@ -149,9 +150,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
-        with: { 'node-version': '18' }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { 'node-version': '24' }
       - run: npm ci
       - run: npm test
 ```
@@ -179,3 +180,83 @@ jobs:
 ## Conclusão
 
 TDD é uma disciplina que melhora design, confiabilidade e manutenção do software. Com prática constante e revisão crítica, traz agilidade e qualidade ao desenvolvimento de produtos.
+
+---
+
+## O ciclo, passo a passo
+
+Exercício: somar números de um texto (*string calculator*). Cada volta acrescenta **um** teste e só o código que ele pede.
+
+| Volta | Teste novo (Red) | Código mínimo (Green) |
+| --- | --- | --- |
+| 1 | `""` → 0 | `0` |
+| 2 | `"7"` → 7 | `texto.to_i` (e o caso 1 continua passando) |
+| 3 | `"1,2"` → 3 | `split(",").sum(&:to_i)` |
+| 4 | `"1\n2"` → 3 | `split(/[,\n]/)` |
+| 5 | `"-1"` → erro | `raise ArgumentError` |
+
+O resultado, executável:
+
+```ruby run
+def somar(texto)
+  numeros = texto.split(/[,\n]/).map { |n| Integer(n, 10) }
+  negativos = numeros.select(&:negative?)
+  raise ArgumentError, "negativos: #{negativos.join(', ')}" if negativos.any?
+
+  numeros.sum
+end
+
+{ "" => 0, "7" => 7, "1,2" => 3, "1\n2,3" => 6 }.each do |entrada, esperado|
+  puts somar(entrada) == esperado ? "ok" : "FALHOU #{entrada.inspect}"
+end
+# => ok
+# => ok
+# => ok
+# => ok
+
+begin
+  somar("1,-2,-3")
+rescue ArgumentError => e
+  puts e.message # => negativos: -2, -3
+end
+```
+
+A troca de `to_i` por `Integer` veio na refatoração: `"abc".to_i` devolve 0 em silêncio; `Integer("abc")` avisa.
+
+## Exemplo executável: teste de propriedade
+
+Em vez de escolher exemplos, afirme algo que vale para **qualquer** entrada:
+
+```python run
+import random
+random.seed(1)
+
+def ordenar(xs):
+    if len(xs) < 2:
+        return xs
+    p, resto = xs[0], xs[1:]
+    return ordenar([x for x in resto if x < p]) + [p] + ordenar([x for x in resto if x > p])
+
+for _ in range(1000):
+    lista = [random.randint(0, 9) for _ in range(random.randint(0, 6))]
+    if len(ordenar(lista)) != len(lista):
+        print('a função perde elementos repetidos')
+        break
+# => a função perde elementos repetidos
+```
+
+O erro (`>` no lugar de `>=`) passaria com exemplos sem repetição. Ferramentas como o Hypothesis ainda reduzem a falha ao menor caso.
+
+## Quando o TDD atrapalha
+
+- **Exploração**: ainda não se sabe o que construir. Faça um protótipo, jogue fora e recomece com teste.
+- **Aparência**: posição e cor se conferem olhando.
+- **Código sem costura para teste**: antes, escreva testes de caracterização, que fixam o que o sistema **faz** hoje.
+
+## Referências
+
+- [Martin Fowler: Test Driven Development](https://martinfowler.com/bliki/TestDrivenDevelopment.html)
+- [Martin Fowler: Mocks Aren't Stubs](https://martinfowler.com/articles/mocksArentStubs.html)
+- [Kent Beck: Canon TDD](https://tidyfirst.substack.com/p/canon-tdd)
+- [Hypothesis (testes de propriedade em Python)](https://hypothesis.readthedocs.io/)
+- Veja também: [BDD](../behavior-driven-development/behavior-driven-development.md)

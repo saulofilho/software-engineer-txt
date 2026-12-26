@@ -1,4 +1,6 @@
----
+# Ruby: guia de estudo
+
+Do básico de coleções até metaprogramação, concorrência, testes e ferramentas. Os exemplos de Ruby puro rodam com `ruby arquivo.rb`.
 
 ### **1. Fundamentos Avançados do Ruby**
 
@@ -65,7 +67,6 @@
 
 ---
 
-1.
 
 ### **📌 Estruturas de Dados no Ruby**
 
@@ -74,8 +75,6 @@
 - Criando Arrays:
     
     ```ruby
-    ruby
-    CopiarEditar
     arr = [1, 2, 3]
     arr = Array.new(3, "ruby") # ["ruby", "ruby", "ruby"]
     
@@ -84,8 +83,6 @@
 - Métodos úteis:
     
     ```ruby
-    ruby
-    CopiarEditar
     arr << 4  # Adiciona um elemento ao final
     arr.push(5) # Adiciona ao final
     arr.unshift(0) # Adiciona ao início
@@ -100,8 +97,6 @@
 - Diferença entre `map` e `each`:
     
     ```ruby
-    ruby
-    CopiarEditar
     arr.each { |n| n * 2 } # Não altera o array original
     arr.map { |n| n * 2 } # Retorna um novo array com os valores alterados
     
@@ -113,8 +108,6 @@
 - Criando Hashes:
     
     ```ruby
-    ruby
-    CopiarEditar
     h = { nome: "Alice", idade: 25 }
     h = Hash.new(0) # Valor padrão
     
@@ -123,8 +116,6 @@
 - Métodos úteis:
     
     ```ruby
-    ruby
-    CopiarEditar
     h[:cidade] = "São Paulo" # Adiciona chave/valor
     h.delete(:idade) # Remove uma chave
     h.keys # Retorna todas as chaves
@@ -140,8 +131,6 @@
 - Útil para armazenar valores únicos (mais eficiente que Arrays para essa finalidade).
     
     ```ruby
-    ruby
-    CopiarEditar
     require 'set'
     s = Set.new([1, 2, 3, 3])
     s.add(4)
@@ -156,8 +145,6 @@
 - Criar objetos simples sem precisar definir classes.
     
     ```ruby
-    ruby
-    CopiarEditar
     Pessoa = Struct.new(:nome, :idade)
     p = Pessoa.new("João", 30)
     puts p.nome # João
@@ -174,8 +161,6 @@
 - `loop do`: Loop infinito
     
     ```ruby
-    ruby
-    CopiarEditar
     loop do
       puts "Executando..."
       break if rand(10) > 8
@@ -186,8 +171,6 @@
 - `while` e `until`:
     
     ```ruby
-    ruby
-    CopiarEditar
     i = 0
     while i < 5
       puts i
@@ -205,8 +188,6 @@
 - `for` vs `each`:
     
     ```ruby
-    ruby
-    CopiarEditar
     for i in 1..5
       puts i
     end
@@ -218,8 +199,6 @@
 - `times`, `upto`, `downto`:
     
     ```ruby
-    ruby
-    CopiarEditar
     3.times { puts "Olá" }
     1.upto(5) { |n| puts n }
     5.downto(1) { |n| puts n }
@@ -236,8 +215,6 @@
 - Código passado como argumento de um método:
     
     ```ruby
-    ruby
-    CopiarEditar
     def executar
       yield if block_given?
     end
@@ -249,8 +226,6 @@
 - Passando blocos explícitos (`&block`):
     
     ```ruby
-    ruby
-    CopiarEditar
     def executar(&bloco)
       bloco.call
     end
@@ -265,8 +240,6 @@
 - São objetos e podem ser armazenados em variáveis:
     
     ```ruby
-    ruby
-    CopiarEditar
     meu_proc = Proc.new { puts "Sou um Proc!" }
     meu_proc.call
     
@@ -278,8 +251,6 @@
 - Funcionam como Procs, mas verificam número correto de argumentos:
     
     ```ruby
-    ruby
-    CopiarEditar
     meu_lambda = ->(nome) { puts "Olá, #{nome}" }
     meu_lambda.call("Alice")
     
@@ -322,7 +293,7 @@ end
 
 p = Pessoa.new("Carlos")
 p.falar # OK
-p.dizer_algo # ERRO: método privado
+p.dizer_algo rescue puts "NoMethodError: método privado"
 ```
 
 ---
@@ -360,8 +331,6 @@ p.dizer_algo # ERRO: método privado
 - Interpolação e manipulação
     
     ```ruby
-    ruby
-    CopiarEditar
     nome = "Ruby"
     puts "Olá, #{nome}" # Interpolação
     puts nome.upcase # "RUBY"
@@ -373,8 +342,6 @@ p.dizer_algo # ERRO: método privado
 - Expressões Regulares
     
     ```ruby
-    ruby
-    CopiarEditar
     texto = "O email é contato@email.com"
     regex = /[\w.]+@[\w.]+/
     puts texto.match(regex) # "contato@email.com"
@@ -389,8 +356,6 @@ p.dizer_algo # ERRO: método privado
 - `begin-rescue`
     
     ```ruby
-    ruby
-    CopiarEditar
     begin
       1 / 0
     rescue ZeroDivisionError => e
@@ -404,8 +369,6 @@ p.dizer_algo # ERRO: método privado
 - `retry` e `raise`
     
     ```ruby
-    ruby
-    CopiarEditar
     tentativa = 0
     begin
       tentativa += 1
@@ -433,8 +396,6 @@ Ou seja, no Ruby, o tipo de um objeto **não importa tanto quanto seu comportame
 ### **Exemplo Clássico: Sem Duck Typing (Ruim)**
 
 ```ruby
-ruby
-CopiarEditar
 def fazer_quack(pato)
   if pato.is_a?(Pato)
     pato.quack
@@ -450,8 +411,6 @@ Acima, estamos amarrando nosso código a uma classe específica (`Pato`), o que 
 ### **Com Duck Typing (Melhor)**
 
 ```ruby
-ruby
-CopiarEditar
 def fazer_quack(animal)
   animal.quack
 end
@@ -483,8 +442,6 @@ fazer_quack(humano) # Estou imitando um pato! 🗣️
 Se quisermos ser mais seguros, podemos usar `respond_to?`:
 
 ```ruby
-ruby
-CopiarEditar
 def fazer_quack(animal)
   if animal.respond_to?(:quack)
     animal.quack
@@ -508,8 +465,6 @@ Agora, só chamamos `quack` se o objeto realmente tiver esse método.
 Aqui, classes diferentes herdam de uma classe base e sobrescrevem métodos.
 
 ```ruby
-ruby
-CopiarEditar
 class Animal
   def falar
     "Som genérico"
@@ -546,8 +501,6 @@ animais.each { |animal| puts animal.falar }
 O Ruby permite polimorfismo sem herança, apenas exigindo que os objetos implementem um mesmo método.
 
 ```ruby
-ruby
-CopiarEditar
 class Email
   def enviar
     puts "Enviando email... 📧"
@@ -601,8 +554,6 @@ Os princípios SOLID ajudam a escrever código limpo, modular e extensível.
 **❌ Exemplo ruim (múltiplas responsabilidades):**
 
 ```ruby
-ruby
-CopiarEditar
 class Relatorio
   def gerar
     puts "Gerando relatório..."
@@ -620,8 +571,6 @@ Essa classe faz **duas coisas**: gera e salva um relatório.
 **✅ Exemplo bom (separando responsabilidades):**
 
 ```ruby
-ruby
-CopiarEditar
 class GeradorDeRelatorio
   def gerar
     puts "Gerando relatório..."
@@ -647,8 +596,6 @@ Agora cada classe tem **apenas uma responsabilidade**.
 **❌ Exemplo ruim (modificando a classe sempre que um novo tipo de relatório aparece):**
 
 ```ruby
-ruby
-CopiarEditar
 class Relatorio
   def gerar(tipo)
     if tipo == :pdf
@@ -666,8 +613,6 @@ A cada novo formato, precisamos modificar a classe.
 **✅ Exemplo bom (uso de herança para extensão):**
 
 ```ruby
-ruby
-CopiarEditar
 class Relatorio
   def gerar
     raise "Deve ser implementado pela subclasse"
@@ -699,8 +644,6 @@ Agora podemos adicionar novos tipos de relatórios **sem modificar** a classe or
 **❌ Exemplo ruim (classe filha alterando o comportamento da classe pai):**
 
 ```ruby
-ruby
-CopiarEditar
 class Ave
   def voar
     puts "Voando..."
@@ -720,12 +663,10 @@ A classe `Pinguim` **não deveria herdar** de `Ave` se não consegue voar.
 **✅ Exemplo bom (corrigindo com composição):**
 
 ```ruby
-ruby
-CopiarEditar
 class Ave
 end
 
-class Voador
+module Voador
   def voar
     puts "Voando..."
   end
@@ -753,8 +694,6 @@ Agora, só **aves que voam** têm o comportamento de voo.
 **❌ Exemplo ruim (classe forçada a implementar métodos irrelevantes):**
 
 ```ruby
-ruby
-CopiarEditar
 class Trabalhador
   def programar
     raise "Deve ser implementado"
@@ -782,8 +721,6 @@ A classe `Desenvolvedor` **não deveria ter que implementar** `atender_clientes`
 **✅ Exemplo bom (criando interfaces separadas):**
 
 ```ruby
-ruby
-CopiarEditar
 module Programador
   def programar
     puts "Codando..."
@@ -817,8 +754,6 @@ Agora cada classe implementa **apenas o que precisa**.
 **❌ Exemplo ruim (dependência direta em uma classe específica):**
 
 ```ruby
-ruby
-CopiarEditar
 class MySQLDatabase
   def salvar
     puts "Salvando no MySQL..."
@@ -842,8 +777,6 @@ O `Servico` depende diretamente do `MySQLDatabase`, dificultando a troca para ou
 **✅ Exemplo bom (uso de abstração para independência):**
 
 ```ruby
-ruby
-CopiarEditar
 class Database
   def salvar
     raise "Deve ser implementado"
@@ -882,8 +815,6 @@ Agora podemos trocar `MySQLDatabase` por qualquer outro banco **sem modificar o 
 Facilita a criação de objetos sem expor a lógica de instância.
 
 ```ruby
-ruby
-CopiarEditar
 class Animal
   def falar
     raise "Deve ser implementado"
@@ -924,8 +855,6 @@ puts animal.falar # "Au au!"
 Garante que apenas **uma instância** da classe seja criada.
 
 ```ruby
-ruby
-CopiarEditar
 require 'singleton'
 
 class Configuracao
@@ -952,8 +881,6 @@ puts config1.object_id == config2.object_id # true (mesmo objeto)
 Permite que múltiplos objetos sejam notificados quando algo acontece.
 
 ```ruby
-ruby
-CopiarEditar
 class Publicador
   attr_reader :observadores
 
@@ -1001,8 +928,6 @@ O primeiro passo para otimizar o código é **descobrir onde estão os gargalos*
 O módulo `Benchmark` é útil para medir o tempo de execução de um bloco de código.
 
 ```ruby
-ruby
-CopiarEditar
 require 'benchmark'
 
 tempo = Benchmark.measure do
@@ -1034,8 +959,6 @@ gem install stackprof
 **Uso:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'stackprof'
 
 StackProf.run(mode: :cpu, out: 'stackprof.dump') do
@@ -1072,8 +995,6 @@ gem install ruby-prof
 **Uso:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'ruby-prof'
 
 RubyProf.start
@@ -1112,13 +1033,11 @@ export RUBY_GC_HEAP_OLDOBJECT_LIMIT_FACTOR=2
 
 ```
 
-Isso faz com que o GC colete objetos antigos **com menos frequência**, reduzindo pausas na execução.
+O fator diz quanto o número de objetos antigos pode crescer até a próxima coleta completa. 2 já é o **padrão**: valores menores coletam mais vezes e usam menos memória; maiores fazem o contrário. Meça com `GC.stat` antes de mexer.
 
 Também podemos **forçar a execução do GC manualmente** (com cuidado!):
 
 ```ruby
-ruby
-CopiarEditar
 GC.start
 
 ```
@@ -1139,8 +1058,6 @@ O ActiveRecord do Rails pode gerar queries ineficientes se não for bem utilizad
 **Problema:**
 
 ```ruby
-ruby
-CopiarEditar
 Post.all.each do |post|
   puts post.comments.count
 end
@@ -1152,10 +1069,8 @@ Isso gera **uma query para buscar os posts + uma query para cada post** (N+1 que
 **Solução:**
 
 ```ruby
-ruby
-CopiarEditar
 Post.includes(:comments).each do |post|
-  puts post.comments.count
+  puts post.comments.size # size usa o que já foi carregado; count iria ao banco de novo
 end
 
 ```
@@ -1172,8 +1087,6 @@ Agora, o ActiveRecord faz **apenas duas queries**:
 Se não precisarmos de todos os campos de uma tabela, podemos otimizar a query:
 
 ```ruby
-ruby
-CopiarEditar
 User.select(:id, :name).where(active: true)
 
 ```
@@ -1187,9 +1100,7 @@ Isso evita carregar colunas desnecessárias.
 Adicionar índices melhora a performance das buscas.
 
 ```ruby
-ruby
-CopiarEditar
-class AddIndexToUsers < ActiveRecord::Migration[6.0]
+class AddIndexToUsers < ActiveRecord::Migration[8.0]
   def change
     add_index :users, :email, unique: true
   end
@@ -1213,9 +1124,7 @@ Caching reduz o tempo de resposta armazenando dados frequentemente acessados.
 
 Podemos armazenar partes de views no cache para melhorar performance.
 
-```
-erb
-CopiarEditar
+```erb
 <% cache @article do %>
   <h1><%= @article.title %></h1>
   <p><%= @article.body %></p>
@@ -1240,8 +1149,6 @@ gem install dalli
 **Configuração no Rails (`config/environments/production.rb`)**:
 
 ```ruby
-ruby
-CopiarEditar
 config.cache_store = :mem_cache_store, "localhost"
 
 ```
@@ -1249,8 +1156,6 @@ config.cache_store = :mem_cache_store, "localhost"
 **Uso no código:**
 
 ```ruby
-ruby
-CopiarEditar
 Rails.cache.write("chave", "valor", expires_in: 5.minutes)
 Rails.cache.read("chave")
 
@@ -1276,8 +1181,6 @@ gem install redis
 **Configuração no Rails (`config/environments/production.rb`)**:
 
 ```ruby
-ruby
-CopiarEditar
 config.cache_store = :redis_cache_store, { url: "redis://localhost:6379/0" }
 
 ```
@@ -1285,8 +1188,6 @@ config.cache_store = :redis_cache_store, { url: "redis://localhost:6379/0" }
 **Uso no código:**
 
 ```ruby
-ruby
-CopiarEditar
 Rails.cache.write("user_1", { nome: "João" }, expires_in: 10.minutes)
 Rails.cache.read("user_1")
 
@@ -1332,8 +1233,6 @@ Metaprogramação no Ruby permite **modificar classes e métodos em tempo de exe
 Usamos `define_method` para **criar métodos em tempo de execução** dentro de uma classe.
 
 ```ruby
-ruby
-CopiarEditar
 class Pessoa
   [:nome, :idade, :cidade].each do |atributo|
     define_method(atributo) do
@@ -1367,8 +1266,6 @@ puts p.idade # 30
 Chamado quando um método **não existe**.
 
 ```ruby
-ruby
-CopiarEditar
 class Config
   def method_missing(nome, *args)
     if nome.to_s.start_with?("get_")
@@ -1398,8 +1295,6 @@ config.get_api_key  # "Buscando configuração: api_key"
 Usado para evitar erros ao chamar métodos desconhecidos.
 
 ```ruby
-ruby
-CopiarEditar
 class Exemplo
   def teste
     "ok"
@@ -1426,8 +1321,6 @@ puts e.respond_to?(:nao_existe)   # false
 Podemos chamar métodos mesmo sem conhecê-los antecipadamente.
 
 ```ruby
-ruby
-CopiarEditar
 class Pessoa
   def saudacao
     "Olá!"
@@ -1442,8 +1335,6 @@ puts pessoa.send(:saudacao) # "Olá!"
 **⚠️ `send` ignora visibilidade!**
 
 ```ruby
-ruby
-CopiarEditar
 class Exemplo
   private
   def segredo
@@ -1461,9 +1352,7 @@ puts e.send(:segredo) # "Não deveria ser acessível!"
 Para **evitar chamar métodos privados**, use `public_send`.
 
 ```ruby
-ruby
-CopiarEditar
-puts e.public_send(:segredo) # Erro: método privado
+e.public_send(:segredo) # NoMethodError: método privado (e é o objeto do exemplo anterior)
 
 ```
 
@@ -1481,8 +1370,6 @@ puts e.public_send(:segredo) # Erro: método privado
 Permite adicionar métodos ou modificar classes **de fora dela**.
 
 ```ruby
-ruby
-CopiarEditar
 class Pessoa; end
 
 Pessoa.class_eval do
@@ -1506,8 +1393,6 @@ puts Pessoa.new.falar # "Oi!"
 Altera **apenas um objeto específico**.
 
 ```ruby
-ruby
-CopiarEditar
 p = Pessoa.new
 
 p.instance_eval do
@@ -1533,8 +1418,6 @@ puts p.segredo # "Segredo só para esta instância!"
 Executa código sempre que um novo método for definido.
 
 ```ruby
-ruby
-CopiarEditar
 class Teste
   def self.method_added(nome)
     puts "Método #{nome} foi adicionado!"
@@ -1563,8 +1446,6 @@ end
 **`extended`** → Chamado quando um módulo é **extendido** por uma classe.
 
 ```ruby
-ruby
-CopiarEditar
 module MeuModulo
   def self.included(base)
     puts "#{base} incluiu #{self}"
@@ -1600,8 +1481,6 @@ DSLs (Domain-Specific Languages) permitem criar APIs elegantes no Ruby.
 ### **✅ Exemplo de DSL (Simulação de Configuração)**
 
 ```ruby
-ruby
-CopiarEditar
 class Config
   def self.definir(nome, valor)
     define_method(nome) { valor }
@@ -1628,8 +1507,6 @@ puts config.versao   # "1.0.0"
 ### **✅ Macros (Definição de Métodos de Forma Elegante)**
 
 ```ruby
-ruby
-CopiarEditar
 class MeuModelo
   def self.campo(nome)
     define_method(nome) do
@@ -1692,8 +1569,6 @@ Threads permitem **executar tarefas concorrentes** dentro do mesmo processo.
 ### **✅ Criando Threads Simples (`Thread.new`)**
 
 ```ruby
-ruby
-CopiarEditar
 threads = []
 
 5.times do |i|
@@ -1716,8 +1591,6 @@ threads.each(&:join)
 O **Mutex (Mutual Exclusion)** impede que múltiplas threads acessem um recurso simultaneamente.
 
 ```ruby
-ruby
-CopiarEditar
 mutex = Mutex.new
 saldo = 100
 
@@ -1747,8 +1620,6 @@ puts "Saldo final: #{saldo}"  # Saldo correto!
 Usamos `ConditionVariable` para **permitir que uma thread espere um evento** antes de continuar.
 
 ```ruby
-ruby
-CopiarEditar
 mutex = Mutex.new
 cond_var = ConditionVariable.new
 pronto = false
@@ -1785,8 +1656,6 @@ end
 ### **✅ Criando um Fiber**
 
 ```ruby
-ruby
-CopiarEditar
 fiber = Fiber.new do
   puts "Iniciando Fiber"
   Fiber.yield
@@ -1807,8 +1676,6 @@ fiber.resume  # "Continuando Fiber"
 Podemos usar `Enumerator` para **processar grandes volumes de dados** sem carregar tudo na memória.
 
 ```ruby
-ruby
-CopiarEditar
 enumerator = Enumerator.new do |yielder|
   10.times do |i|
     sleep(1)
@@ -1834,8 +1701,6 @@ Diferente das threads, que compartilham memória, **processos são independentes
 ### **✅ `fork` (Criando um Novo Processo)**
 
 ```ruby
-ruby
-CopiarEditar
 pid = fork do
   puts "Processo filho rodando (PID: #{Process.pid})"
   sleep 2
@@ -1854,11 +1719,9 @@ Process.wait(pid)  # Aguarda o processo filho terminar
 
 ### **✅ `Process.spawn` (Executar Comandos Externos sem Bloquear)**
 
-Diferente de `fork`, `Process.spawn` **não bloqueia a execução do programa principal**.
+`Process.spawn` executa **outro programa** e segue adiante. O `fork` também não bloqueia; a diferença é que ele copia o processo Ruby atual. Quem bloqueia é o `system`.
 
 ```ruby
-ruby
-CopiarEditar
 pid = Process.spawn("sleep 5")
 puts "Processo #{pid} iniciado"
 Process.wait(pid)
@@ -1874,13 +1737,13 @@ puts "Processo #{pid} terminou"
 
 ## **4️⃣ Paralelismo (Concurrent-ruby, Celluloid, Sidekiq)**
 
-Como Ruby tem **GIL**, precisamos de **gems externas** para rodar código realmente em paralelo.
+No CRuby, a trava global (GVL) deixa só uma thread executar Ruby por vez. Uma gem **não** muda isso: para usar vários núcleos, use **processos** (`fork`, vários workers) ou Ractors. Threads continuam ótimas para esperar rede e banco.
 
 ---
 
 ### **✅ `concurrent-ruby` (Thread Pool)**
 
-`concurrent-ruby` permite **executar tarefas em paralelo usando um pool de threads**.
+`concurrent-ruby` oferece pool de threads, promessas e estruturas seguras. A Celluloid não é mais mantida.
 
 **Instalação:**
 
@@ -1892,8 +1755,6 @@ gem install concurrent-ruby
 **Uso:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'concurrent'
 
 pool = Concurrent::FixedThreadPool.new(5)
@@ -1927,10 +1788,8 @@ gem install sidekiq
 **Definição de um job:**
 
 ```ruby
-ruby
-CopiarEditar
 class MeuJob
-  include Sidekiq::Worker
+  include Sidekiq::Job
 
   def perform(nome)
     puts "Processando #{nome}"
@@ -1942,8 +1801,6 @@ end
 **Execução do job:**
 
 ```ruby
-ruby
-CopiarEditar
 MeuJob.perform_async("Tarefa 1")
 
 ```
@@ -1995,8 +1852,6 @@ rspec --init
 📌 **Testando uma Classe com RSpec:**
 
 ```ruby
-ruby
-CopiarEditar
 # lib/calculadora.rb
 class Calculadora
   def soma(a, b)
@@ -2007,8 +1862,6 @@ end
 ```
 
 ```ruby
-ruby
-CopiarEditar
 # spec/calculadora_spec.rb
 require_relative '../lib/calculadora'
 
@@ -2035,12 +1888,14 @@ rspec
 
 ---
 
-### **✅ MiniTest (Incluso no Ruby, Alternativa ao RSpec)**
+### **✅ Minitest (instalado junto com o Ruby, Alternativa ao RSpec)**
 
 ```ruby
-ruby
-CopiarEditar
 require 'minitest/autorun'
+
+class Calculadora
+  def soma(a, b) = a + b
+end
 
 class TestCalculadora < Minitest::Test
   def test_soma
@@ -2070,8 +1925,6 @@ gem install capybara
 📌 **Exemplo de Teste de UI:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'capybara/rspec'
 
 Capybara.app = MeuApp
@@ -2104,8 +1957,6 @@ Fluxo de TDD:
 📌 **Exemplo de TDD em Ação:**
 
 ```ruby
-ruby
-CopiarEditar
 # Escrevemos o teste primeiro
 it "retorna verdadeiro se o número é par" do
   expect(Numero.par?(4)).to be true
@@ -2114,8 +1965,6 @@ end
 ```
 
 ```ruby
-ruby
-CopiarEditar
 # Implementamos o código depois
 class Numero
   def self.par?(num)
@@ -2130,8 +1979,6 @@ end
 BDD se foca no **comportamento do sistema**.
 
 ```ruby
-ruby
-CopiarEditar
 describe "Login de Usuário" do
   it "permite um usuário válido fazer login" do
     usuario = Usuario.new("email@example.com", "senha123")
@@ -2155,8 +2002,6 @@ Mocking e Stubbing são usados para **simular comportamentos de objetos sem prec
 ### **✅ Criando um Mock (`double`)**
 
 ```ruby
-ruby
-CopiarEditar
 usuario = double("Usuario", nome: "João")
 puts usuario.nome  # "João"
 
@@ -2165,8 +2010,6 @@ puts usuario.nome  # "João"
 ### **✅ Stubbing (`allow`)**
 
 ```ruby
-ruby
-CopiarEditar
 allow(usuario).to receive(:idade).and_return(30)
 puts usuario.idade  # 30
 
@@ -2175,8 +2018,6 @@ puts usuario.idade  # 30
 ### **✅ Expectativas (`expect`)**
 
 ```ruby
-ruby
-CopiarEditar
 expect(usuario).to receive(:salvar)
 usuario.salvar
 
@@ -2202,8 +2043,6 @@ gem install simplecov
 📌 **Configuração no `spec_helper.rb`:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'simplecov'
 SimpleCov.start
 
@@ -2383,8 +2222,6 @@ minha_gem/
 O arquivo `.gemspec` define as configurações da gem.
 
 ```ruby
-ruby
-CopiarEditar
 Gem::Specification.new do |spec|
   spec.name          = "minha_gem"
   spec.version       = "0.1.0"
@@ -2438,8 +2275,6 @@ gem install pry
 📌 **Uso:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'pry'
 binding.pry  # Pausa a execução e abre um console interativo
 
@@ -2463,10 +2298,8 @@ gem install sidekiq
 📌 **Exemplo de Job:**
 
 ```ruby
-ruby
-CopiarEditar
 class MeuJob
-  include Sidekiq::Worker
+  include Sidekiq::Job
 
   def perform(nome)
     puts "Processando #{nome}"
@@ -2478,8 +2311,6 @@ end
 📌 **Execução do Job:**
 
 ```ruby
-ruby
-CopiarEditar
 MeuJob.perform_async("Tarefa 1")
 
 ```
@@ -2502,8 +2333,6 @@ gem install faraday
 📌 **Exemplo de Uso:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'faraday'
 
 response = Faraday.get('https://jsonplaceholder.typicode.com/todos/1')
@@ -2531,8 +2360,6 @@ gem install dry-struct
 📌 **Exemplo de Uso (`dry-struct`)**
 
 ```ruby
-ruby
-CopiarEditar
 require 'dry-struct'
 
 class Usuario < Dry::Struct
@@ -2563,8 +2390,6 @@ gem install sorbet
 📌 **Uso:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'sorbet-runtime'
 
 class Calculadora
@@ -2596,8 +2421,6 @@ gem install factory_bot
 📌 **Exemplo de Factory:**
 
 ```ruby
-ruby
-CopiarEditar
 FactoryBot.define do
   factory :usuario do
     nome { "João" }
@@ -2651,8 +2474,6 @@ gem install bundler
 📌 **Exemplo de `Gemfile`:**
 
 ```ruby
-ruby
-CopiarEditar
 source "https://rubygems.org"
 
 gem "rails", "~> 7.0"
@@ -2730,8 +2551,6 @@ O **Ruby Style Guide** (https://rubystyle.guide/) define as boas práticas do c�
 ✅ Evite `if` inline para código complexo.
 
 ```ruby
-ruby
-CopiarEditar
 # Certo ✅
 class Usuario
   def initialize(nome)
@@ -2739,12 +2558,12 @@ class Usuario
   end
 end
 
-# Errado ❌
-class usuario
-  def Initialize(Nome)
-    @Nome = Nome
-  end
-end
+# Errado ❌ (nem compila: classe precisa de inicial maiúscula)
+# class usuario
+#   def Initialize(Nome)
+#     @Nome = Nome
+#   end
+# end
 
 ```
 
@@ -2763,8 +2582,6 @@ https://rails.rubystyle.guide/
 - **Use `find_each` para grandes quantidades de registros**.
 
 ```ruby
-ruby
-CopiarEditar
 # Certo ✅
 class Usuario < ApplicationRecord
   scope :ativos, -> { where(ativo: true) }
@@ -2790,8 +2607,6 @@ O `Logger` já vem embutido no Ruby e Rails.
 📌 **Uso Básico:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'logger'
 
 logger = Logger.new(STDOUT)
@@ -2804,8 +2619,6 @@ logger.error("Isso é um erro!")
 📌 **Log no Rails (`config/application.rb`)**
 
 ```ruby
-ruby
-CopiarEditar
 config.logger = Logger.new(STDOUT)
 config.log_level = :info  # :debug, :warn, :error, :fatal
 
@@ -2831,8 +2644,6 @@ gem install lograge
 📌 **Configuração no `config/environments/production.rb`:**
 
 ```ruby
-ruby
-CopiarEditar
 config.lograge.enabled = true
 config.lograge.formatter = ->(data) { data.to_json }
 
@@ -2849,8 +2660,6 @@ config.lograge.formatter = ->(data) { data.to_json }
 📌 **Exemplo com `lograge` e `ActiveSupport::Logger`**
 
 ```ruby
-ruby
-CopiarEditar
 logger = ActiveSupport::Logger.new(STDOUT)
 logger.formatter = ->(severity, time, progname, msg) { { level: severity, time: time, message: msg }.to_json }
 
@@ -2876,8 +2685,6 @@ gem install byebug
 📌 **Uso:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'byebug'
 
 def soma(a, b)
@@ -2914,8 +2721,6 @@ pry
 📌 **Adicionar um `binding.pry` no código:**
 
 ```ruby
-ruby
-CopiarEditar
 require 'pry'
 
 def saudacao(nome)
@@ -2945,8 +2750,6 @@ gem install rack-mini-profiler
 📌 **Configuração no `config/application.rb`:**
 
 ```ruby
-ruby
-CopiarEditar
 Rack::MiniProfiler.config.auto_inject = true
 
 ```
@@ -3027,3 +2830,160 @@ rvm use 3.2.2 --default
     - **RVM** (mais completo, útil para múltiplas versões).
 
 ---
+
+---
+
+# Ruby moderno (3.x)
+
+O guia acima cobre a base. Estes recursos mudaram o jeito de escrever:
+
+## Pattern matching
+
+```ruby run
+def descrever(resposta)
+  case resposta
+  in { status: 200, body: { user: { name: String => nome } } } then "olá, #{nome}"
+  in { status: 404 | 410 }                                     then "não existe"
+  in { status: Integer => s } if s >= 500                      then "erro do servidor"
+  in [] | nil                                                  then "vazio"
+  end
+end
+
+puts descrever({ status: 200, body: { user: { name: "Ana", id: 1 } } })  # => olá, Ana
+puts descrever({ status: 410 })                                          # => não existe
+puts descrever({ status: 503 })                                          # => erro do servidor
+puts descrever([])                                                       # => vazio
+```
+
+Sem um `in` que case, levanta `NoMatchingPatternError`: o caso esquecido aparece.
+
+## Data: objeto de valor imutável
+
+```ruby run
+Dinheiro = Data.define(:centavos, :moeda) do
+  def +(outro)
+    raise ArgumentError, "moedas diferentes" unless moeda == outro.moeda
+
+    with(centavos: centavos + outro.centavos)
+  end
+
+  def to_s = format("%s %.2f", moeda, centavos / 100.0)
+end
+
+preco = Dinheiro.new(centavos: 1990, moeda: "BRL")
+puts preco + preco                                        # => BRL 39.80
+puts preco == Dinheiro.new(centavos: 1990, moeda: "BRL")  # => true
+puts preco.frozen?                                        # => true
+```
+
+## Enumerable além de `map` e `select`
+
+```ruby run
+vendas = [
+  { loja: "SP", valor: 100 }, { loja: "RJ", valor: 50 }, { loja: "SP", valor: 30 }
+]
+
+puts vendas.group_by { |v| v[:loja] }.transform_values { |vs| vs.sum { |v| v[:valor] } }.inspect.delete('" ')
+# => {SP=>130,RJ=>50}
+puts vendas.partition { |v| v[:valor] > 40 }.map(&:size).inspect  # => [2, 1]
+puts %w[a b a c a].tally.max_by(&:last).inspect                   # => ["a", 3]
+puts (1..7).each_slice(3).to_a.inspect                            # => [[1, 2, 3], [4, 5, 6], [7]]
+puts [1, 2, 4, 7].each_cons(2).map { |a, b| b - a }.inspect       # => [1, 2, 3]
+
+# lazy: para assim que encontra, mesmo em sequência infinita
+puts (1..).lazy.map { |n| n * n }.select(&:even?).first(3).inspect # => [4, 16, 36]
+```
+
+## Exceções sem armadilha
+
+```ruby run
+class ApiError < StandardError; end
+
+def com_retentativa(vezes: 3, espera: 0)
+  tentativa = 0
+  begin
+    tentativa += 1
+    yield tentativa
+  rescue ApiError
+    raise if tentativa >= vezes
+
+    sleep(espera * 2**tentativa)
+    retry
+  end
+end
+
+puts com_retentativa { |n| n < 3 ? raise(ApiError, "caiu") : "ok na #{n}ª" }  # => ok na 3ª
+
+begin
+  com_retentativa(vezes: 2) { raise ApiError, "caiu de vez" }
+rescue ApiError => e
+  puts e.message  # => caiu de vez
+end
+```
+
+- `rescue => e` pega `StandardError`. **Não** use `rescue Exception`: engole até o Ctrl+C.
+- `retry` sem limite é um laço infinito.
+
+## `method_missing` completo
+
+```ruby run
+class Config
+  def initialize(dados) = @dados = dados
+
+  def method_missing(nome, *args)
+    @dados.fetch(nome) { super } # super mantém o NoMethodError
+  end
+
+  def respond_to_missing?(nome, privado = false) = @dados.key?(nome) || super
+end
+
+c = Config.new(porta: 3000)
+puts c.porta                 # => 3000
+puts c.respond_to?(:porta)   # => true
+puts c.respond_to?(:host)    # => false
+```
+
+Sem `respond_to_missing?`, o objeto mente sobre si mesmo. Se os nomes são conhecidos, `define_method` é mais simples e mais rápido.
+
+## Paralelismo de verdade com processos
+
+```ruby run
+def em_processos(itens)
+  itens.map do |item|
+    leitura, escrita = IO.pipe
+    pid = fork do
+      leitura.close
+      escrita.write(Marshal.dump(yield(item)))
+      escrita.close
+      exit!(0)
+    end
+    escrita.close
+    [pid, leitura]
+  end.map do |pid, leitura|
+    dados = leitura.read
+    Process.wait(pid)
+    Marshal.load(dados) # seguro: os bytes vieram do nosso próprio processo filho
+  end
+end
+
+puts em_processos([10, 20, 30]) { |n| (1..n).sum }.inspect  # => [55, 210, 465]
+```
+
+## Armadilhas
+
+| Código | Surpresa |
+| --- | --- |
+| `Array.new(3, [])` | As três posições são **o mesmo** array. Use `Array.new(3) { [] }` |
+| `Hash.new([])` | O padrão é compartilhado. Use `Hash.new { \|h, k\| h[k] = [] }` |
+| `a and b`, `not` | Precedência diferente de `&&` e `!` |
+| `x \|\|= true` | Se `x` era `false`, vira `true` |
+| `0.1 + 0.2 == 0.3` | `false`. Dinheiro em centavos ou `BigDecimal` |
+| `"texto" << "x"` num literal | A caminho de ser proibido: ponha `# frozen_string_literal: true` e use `+""` |
+
+## Referências
+
+- [Documentação do Ruby](https://docs.ruby-lang.org/en/)
+- [Pattern matching](https://docs.ruby-lang.org/en/master/syntax/pattern_matching_rdoc.html)
+- [Guia de estilo da comunidade](https://rubystyle.guide/)
+- [Novidades de cada versão](https://rubyreferences.github.io/rubychanges/)
+- Veja também: [Concorrência](../../computer/concurrency/concurrency.md), [Design patterns](../../design-patterns-ou-padroes-de-projeto/design-patterns.md), [Rails](../../backend/ruby/rails/rails.md)

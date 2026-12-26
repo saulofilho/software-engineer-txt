@@ -1,6 +1,6 @@
----
+# Ruby on Rails interview questions
 
-Preparing for a back-end developer interview requires a solid understanding of server-side programming, databases, APIs, and system architecture. 
+Questions and answers in English, from basic to senior. Topics repeat on purpose: each block is a different interview list. Read [Corrections and traps](#corrections-and-traps) at the end first if you are short on time.
 
 ### **1. What is the role of a back-end developer in a web application?**
 
@@ -87,44 +87,44 @@ This separation improves maintainability, scalability, and testability.
 
 ---
 
-### **Q2: Explain the difference between `include` and `extend` in Ruby.**
+### **Q2: Explain the difference between `include` and `extend` in Ruby.**
 
 **Answer:**
 
-- **`include`:** Adds the module's methods as instance methods to the class.
-    
+- **`include`:** Adds the module's methods as instance methods to the class.
+
     ```
     module Greet
-      def hello"Hello!"end
+      def hello = "Hello!"
     end
-    
+
     class Person
       include Greet
     end
-    
+
     Person.new.hello # => "Hello!"
     ```
-    
-- **`extend`:** Adds the module's methods as class methods.
-    
+
+- **`extend`:** Adds the module's methods as class methods.
+
     ```
     class Person
       extend Greet
     end
-    
+
     Person.hello # => "Hello!"
     ```
-    
+
 
 ---
 
-### **Q3: What is the difference between `nil` and `false` in Ruby?**
+### **Q3: What is the difference between `nil` and `false` in Ruby?**
 
 **Answer:**
 
-- **`nil`:** Represents the absence of a value. It is an object of the `NilClass`.
-- **`false`:** Represents a boolean false value. It is an object of the `FalseClass`.
-    - In conditional statements, both `nil` and `false` are considered "falsy," while everything else is "truthy."
+- **`nil`:** Represents the absence of a value. It is an object of the `NilClass`.
+- **`false`:** Represents a boolean false value. It is an object of the `FalseClass`.
+    - In conditional statements, both `nil` and `false` are considered "falsy," while everything else is "truthy."
 
 ---
 
@@ -132,7 +132,7 @@ This separation improves maintainability, scalability, and testability.
 
 **Answer:**
 
-Ruby uses **garbage collection** to manage memory. The Ruby garbage collector automatically frees up memory by reclaiming objects that are no longer referenced. 
+Ruby uses **garbage collection** to manage memory. The Ruby garbage collector automatically frees up memory by reclaiming objects that are no longer referenced. 
 
 ---
 
@@ -140,11 +140,11 @@ Ruby uses **garbage collection** to manage memory. The Ruby garbage collector 
 
 ---
 
-### **Q2: What is the purpose of `ActiveRecord` in Rails?**
+### **Q2: What is the purpose of `ActiveRecord` in Rails?**
 
 **Answer:**
 
-`ActiveRecord` is an ORM (Object-Relational Mapping) layer in Rails that simplifies database interactions. It allows developers to interact with the database using Ruby objects instead of writing raw SQL queries.
+`ActiveRecord` is an ORM (Object-Relational Mapping) layer in Rails that simplifies database interactions. It allows developers to interact with the database using Ruby objects instead of writing raw SQL queries.
 
 ---
 
@@ -152,10 +152,10 @@ Ruby uses **garbage collection** to manage memory. The Ruby garbage collector 
 
 **Answer:**
 
-- Use **eager loading** with `includes` to avoid N+1 query problems.
-- Add **database indexes** to frequently queried columns.
-- Use **caching** (e.g., Redis or Memcached) to reduce database load.
-- Optimize queries using `explain` to analyze query performance.
+- Use **eager loading** with `includes` to avoid N+1 query problems.
+- Add **database indexes** to frequently queried columns.
+- Use **caching** (e.g., Redis or Memcached) to reduce database load.
+- Optimize queries using `explain` to analyze query performance.
 
 ---
 
@@ -173,11 +173,11 @@ Rails migrations are Ruby scripts used to modify the database schema over time. 
 
 **Answer:**
 
-- Use **load balancers** to distribute traffic across multiple servers.
-- Implement **caching** (e.g., Redis) to reduce database load.
-- Use **database sharding** or replication for scalability.
-- Employ **message queues** (e.g., Sidekiq with Redis) for background processing.
-- Design **stateless services** to enable horizontal scaling.
+- Use **load balancers** to distribute traffic across multiple servers.
+- Implement **caching** (e.g., Redis) to reduce database load.
+- Use **database sharding** or replication for scalability.
+- Employ **message queues** (e.g., Sidekiq with Redis) for background processing.
+- Design **stateless services** to enable horizontal scaling.
 
 ---
 
@@ -198,9 +198,9 @@ Rails migrations are Ruby scripts used to modify the database schema over time. 
 
 **Answer:**
 
-- Use **RSpec** for unit and integration testing.
-- Use **FactoryBot** or **Fixtures** to create test data.
-- Write **feature tests** with Capybara.
+- Use **RSpec** for unit and integration testing.
+- Use **FactoryBot** or **Fixtures** to create test data.
+- Write **feature tests** with Capybara.
 
 ---
 
@@ -208,9 +208,9 @@ Rails migrations are Ruby scripts used to modify the database schema over time. 
 
 **Answer:**
 
-- Use `byebug` or `pry` for interactive debugging.
-- Add logging with `Rails.logger` or `puts` statements.
-- Use tools like **Better Errors** or **Pry-byebug** for Rails applications.
+- Use `byebug` or `pry` for interactive debugging.
+- Add logging with `Rails.logger` or `puts` statements.
+- Use tools like **Better Errors** or **Pry-byebug** for Rails applications.
 
 ---
 
@@ -222,8 +222,8 @@ Rails migrations are Ruby scripts used to modify the database schema over time. 
 
 Metaprogramming is writing code that dynamically generates or modifies code at runtime. Examples include:
 
-- Using `define_method` to create methods dynamically.
-- Using `method_missing` to handle undefined methods.
+- Using `define_method` to create methods dynamically.
+- Using `method_missing` to handle undefined methods.
 
 ---
 
@@ -231,7 +231,7 @@ Metaprogramming is writing code that dynamically generates or modifies code at r
 
 **Answer:**
 
-Ruby uses **threads** for concurrency, but due to the **Global Interpreter Lock (GIL)** in MRI Ruby, only one thread can execute Ruby code at a time. For true parallelism, developers often use **JRuby** or **TruffleRuby**, or offload tasks to background workers (e.g., Sidekiq).
+Ruby uses **threads** for concurrency, but due to the **Global Interpreter Lock (GIL)** in MRI Ruby, only one thread can execute Ruby code at a time. For true parallelism, developers often use **JRuby** or **TruffleRuby**, or run several processes (Puma workers, several Sidekiq processes). The lock is released during I/O, so threads do help with network and database waits.
 
 ---
 
@@ -262,7 +262,7 @@ Ruby uses **threads** for concurrency, but due to the **Global Interpreter Lo
 ### **Answer:**
 
 - **Block:**
-    - Anonymous piece of code that can be passed to a method but can't be stored in a variable.
+    - Piece of code passed to a method. It is not an object by itself; `&block` in the parameters turns it into a Proc.
 - **Proc:**
     - Similar to a block but can be assigned to a variable and re-used. Does **not** enforce the number of arguments.
 - **Lambda:**
@@ -292,8 +292,8 @@ my_lambda.call("Alice") # Works fine
 
 Ruby uses **automatic garbage collection (GC) with a mark-and-sweep algorithm** to free up unused memory.
 
-- Ruby 2.1+ introduced **Generational GC** (divides objects into young, mature, and old generations).
-- Ruby 3.1+ introduced **Ractors & improved performance optimizations for GC.**
+- Ruby 2.1 introduced **generational GC** (young and old objects); 2.2 made it **incremental**, with shorter pauses; 2.7 added manual **compaction** (`GC.compact`).
+- Ruby 3.0 introduced **Ractors** (parallelism, still experimental). Variable-width allocation in later 3.x versions reduced memory use.
 
 ---
 
@@ -304,9 +304,9 @@ Ruby uses **automatic garbage collection (GC) with a mark-and-sweep algorithm** 
 ### **Answer:**
 
 1. **Page caching:** 
-    1. Stores entire pages (removed in Rails 5).
+    1. Stores entire pages (removed in Rails 4, available as the `actionpack-page_caching` gem).
 2. **Action caching:** 
-    1. Similar to page caching but still runs filters.
+    1. Similar to page caching but still runs filters (also moved to a gem in Rails 4).
 3. **Fragment caching:** 
     1. Caches specific parts of a page.
 4. **Russian Doll Caching:** 
@@ -358,7 +358,7 @@ Now, `doctor.patients` returns all associated patients.
 ### **Answer:**
 
 1. **Use indexes:** 
-    1. Add indexes to frequently queried columns.
+    1. Add indexes to the columns used in `WHERE`, `JOIN` and `ORDER BY`; confirm with `EXPLAIN ANALYZE`.
 2. **Avoid N+1 queries:** 
     1. Use `includes(:association)` to preload data.
 3. **Optimize queries:** 
@@ -419,7 +419,7 @@ Rails supports background jobs via:
 
 ```ruby
 class SendEmailJob
-  include Sidekiq::Worker
+  include Sidekiq::Job
 
   def perform(user_id)
     user = User.find(user_id)
@@ -600,7 +600,7 @@ threads = []
 5.times do |i|
   threads << Thread.new { puts "Thread #{i}" }
 end
-threads.each(&:join
+threads.each(&:join)
 ```
 
 ### **Parallel Processing with `fork` (for true parallel execution)**
@@ -854,9 +854,9 @@ Example commands:
 
 ```
 
-rake db:migrate      # Run migrations
-rake routes          # List available routes
-rake log:clear       # Clear logs
+bin/rails db:migrate   # since Rails 5, the rails command runs these tasks
+bin/rails routes
+bin/rails log:clear
 ```
 
 ---
@@ -874,9 +874,7 @@ A **migration** in Rails is a way to modify and version the database schema usin
 Example migration:
 
 ```ruby
-ruby
-CopyEdit
-class CreateUsers < ActiveRecord::Migration[6.1]
+class CreateUsers < ActiveRecord::Migration[8.0]
   def change
     create_table :users do |t|
       t.string :name
@@ -910,9 +908,9 @@ end
 
 ### **6. How is Ruby on Rails limited?**
 
-- **Performance** – Can be slower than frameworks like Node.js.
+- **Performance** – Slow for CPU-heavy work; for typical web pages the database dominates. YJIT helps.
 - **Flexibility** – Strong conventions may limit extreme customization.
-- **Scalability** – Requires optimizations to handle large traffic volumes.
+- **Memory** – Each process uses a lot, so scaling out costs RAM. (Scaling itself works: Shopify and GitHub run on Rails.)
 
 ---
 
@@ -1118,35 +1116,35 @@ User.find(1).destroy
 ### Ruby Interview Questions and Answers
 
 1. **What is Ruby?**
-    
+
     Ruby is an open-source programming language created by Yukihiro "Matz" Matsumoto in 1995. It is an interpreted, object-oriented language designed to combine the simplicity and productivity of Perl with the elegance and clarity of Smalltalk.
-    
+
 2. **What are the advantages of developing web applications using Ruby?**
-    
+
     There are several advantages to developing web applications with Ruby, including:
-    
+
     - Simple and easy-to-understand syntax
     - High productivity
     - Flexibility
     - Popular frameworks
     - Easy integration with other technologies
 3. **Why is Ruby known as a flexible language?**
-    
+
     Ruby is considered flexible because it allows developers to modify parts of the language. For example, you can redefine operators or methods. Ruby doesn’t impose strict limitations, enabling developers to use alternative syntaxes, such as using the word "plus" instead of the "+" operator for addition.
-    
-4. **What is the use of `load` and `require` in Ruby?**
+
+4. **What is the use of `load` and `require` in Ruby?**
     - `load`: Used to load a Ruby file (or script) into a program, interpreting and executing it as if the code were typed directly into the terminal. It is typically used for loading script files.
     - `require`: Used to load libraries or code files that contain reusable code. It ensures the file is loaded only once during the program's execution.
 5. **What are the naming conventions in Ruby?**
-    - **Variables**: Lowercase with words separated by underscores (e.g., `my_variable`).
-    - **Modules and Classes**: MixedCase without underscores, starting with an uppercase letter (e.g., `MyClass`).
-    - **Database Tables**: Lowercase with underscores, pluralized (e.g., `invoice_items`).
-    - **Models**: MixedCase, singular form of the table name (e.g., `InvoiceItem`).
-    - **Controllers**: Pluralized class names (e.g., `OrdersController` for the `orders` table).
+    - **Variables**: Lowercase with words separated by underscores (e.g., `my_variable`).
+    - **Modules and Classes**: MixedCase without underscores, starting with an uppercase letter (e.g., `MyClass`).
+    - **Database Tables**: Lowercase with underscores, pluralized (e.g., `invoice_items`).
+    - **Models**: MixedCase, singular form of the table name (e.g., `InvoiceItem`).
+    - **Controllers**: Pluralized class names (e.g., `OrdersController` for the `orders` table).
 6. **What are the characteristics of Rails?**
-    
+
     Rails has several features, including:
-    
+
     - **Metaprogramming**:
         - Uses code generation and metaprogramming for complex tasks.
     - **Active Record**:
@@ -1159,7 +1157,7 @@ User.find(1).destroy
         - Includes development, test, and production environments by default.
     - **Integrated Testing**:
         - Supports test harnesses and fixtures for writing and running tests.
-7. **Explain the purpose of the `app/controllers` and `app/helpers` subdirectories in Ruby.**
+7. **Explain the purpose of the `app/controllers` and `app/helpers` subdirectories in Ruby.**
     - **`app/controllers`**: Handles web requests from users. Rails looks for controller classes in this directory.
     - **`app/helpers`**: Stores helper classes that support views, models, and controllers.
 8. **How is a symbol different from a variable?**
@@ -1168,9 +1166,9 @@ User.find(1).destroy
     - Only one copy of a symbol is created, making them memory-efficient.
     - Symbols are often used as keys in hashes or to represent enums.
 9. **What can Rails Migration do?**
-    
+
     Rails Migration can:
-    
+
     - Create tables
     - Rename columns
     - Modify columns
@@ -1179,24 +1177,24 @@ User.find(1).destroy
     - Rename tables
     - Add columns
 10. **What is Rake in Ruby?**
-    
+
     Rake is a build tool in Ruby used to automate repetitive tasks like compiling code, running tests, cleaning temporary files, and generating documentation. It is similar to tools like Make, Ant, or Grunt in other languages.
-    
+
 11. **Define the role of the Rails Controller.**
-    
+
     The Rails Controller acts as the logical core of the application, handling user interactions, views, and models. It routes external requests to internal actions, manages sessions, and supports helper modules.
-    
+
 12. **What is the difference between Observers and Callbacks?**
-- **Observers**: Used when a method is not directly related to an object's lifecycle. Observers have a longer lifespan and can be attached or detached at any time.
+- **Observers**: Used when a method is not directly related to an object's lifecycle. Observers left Rails in version 4 (gem `rails-observers`); today people use callbacks, `ActiveSupport::Notifications` or an explicit service.
 - **Callbacks**: Called at specific points in an object's lifecycle, such as validation, creation, update, or deletion. Callbacks are short-lived.
 1. **How to check the Ruby version?**
-    
-    Run the command `ruby -v` in the terminal.
-    
+
+    Run the command `ruby -v` in the terminal.
+
 2. **What class libraries are available in Ruby?**
-    
+
     Ruby has many class libraries, including:
-    
+
     - `net/http`: For HTTP requests
     - `json`: For JSON file manipulation
     - `csv`: For CSV file manipulation
@@ -1206,115 +1204,116 @@ User.find(1).destroy
     - `openssl`: For encryption and security
     - `thread`: For working with threads
 3. **What are the most commonly used Ruby operators?**
-- **Arithmetic**: `+`, , , `/`, `%`
-- **Assignment**: `=`, `+=`, `=`, `=`, `/=`, `%=`
-- **Comparison**: `==`, `!=`, `>`, `<`, `>=`, `<=`
-- **Logical**: `&&`, `||`, `!`
-- **Bitwise**: `&`, `|`, `^`, `~`, `<<`, `>>`
-- **Ternary**: `? :`
+- **Arithmetic**: `+`, `-`, `*`, `/`, `%`, `**`
+- **Assignment**: `=`, `+=`, `-=`, `*=`, `/=`, `%=`, `||=`
+- **Comparison**: `==`, `!=`, `>`, `<`, `>=`, `<=`
+- **Logical**: `&&`, `||`, `!`
+- **Bitwise**: `&`, `|`, `^`, `~`, `<<`, `>>`
+- **Ternary**: `? :`
 1. **What are the types of variables in Ruby?**
 - **Local variables**: Declared with lowercase letters or underscores, limited to a block, method, or class.
-- **Instance variables**: Prefixed with `@`, belong to a specific instance of a class.
-- **Class variables**: Prefixed with `@@`, shared across all instances of a class.
-- **Global variables**: Prefixed with `$`, accessible throughout the program.
-- **Constants**: Declared in uppercase, immutable values accessible globally.
-1. **What are the differences between `false` and `nil` in Ruby?**
-- `false` is a boolean value representing a false condition.
-- `nil` represents the absence of a value or object.
-- `false` is considered a truthy value in Ruby, while `nil` is falsy.
+- **Instance variables**: Prefixed with `@`, belong to a specific instance of a class.
+- **Class variables**: Prefixed with `@@`, shared across all instances of a class.
+- **Global variables**: Prefixed with `$`, accessible throughout the program.
+- **Constants**: Start with an uppercase letter. Reassigning gives a warning, and the object is **not** immutable unless you `freeze` it.
+1. **What are the differences between `false` and `nil` in Ruby?**
+- `false` is a boolean value representing a false condition.
+- `nil` represents the absence of a value or object.
+- Both are **falsy**, and they are the only falsy values: `0`, `""` and `[]` are truthy.
 1. **What are the basic data types in Ruby?**
 - **Integer**: Whole numbers
 - **Float**: Decimal numbers
 - **String**: Text
-- **Boolean**: `true` or `false`
+- **Boolean**: `true` or `false`
 - **Nil**: Represents absence of a value
 - **Array**: Ordered collection of values
 - **Hash**: Collection of key-value pairs
 1. **What are conditional operators used for in Ruby?**
-    
-    Conditional operators are used to evaluate expressions as true or false. They are commonly used in control flow structures like `if` statements and loops. Examples include `==`, `!=`, `>`, `<`, `>=`, and `<=`.
-    
+
+    Conditional operators are used to evaluate expressions as true or false. They are commonly used in control flow structures like `if` statements and loops. Examples include `==`, `!=`, `>`, `<`, `>=`, and `<=`.
+
 2. **How do loops work in Ruby?**
-    
+
     Common types of loops in Ruby include:
-    
-- **`while` loop**: Executes while a condition is true.
-- **`until` loop**: Executes until a condition is true.
-- **`for` loop**: Iterates over a range or collection.
-- **`each` loop**: Iterates over a collection.
-- **`loop` loop**: Runs indefinitely until broken with `break`.
+
+- **`while` loop**: Executes while a condition is true.
+- **`until` loop**: Executes until a condition is true.
+- **`for` loop**: Iterates over a range or collection.
+- **`each` loop**: Iterates over a collection.
+- **`loop` loop**: Runs indefinitely until broken with `break`.
 1. **How to insert comments in Ruby?**
-    
-    Use `#` for single-line comments and `=begin` and `=end` for multi-line comments.
-    
+
+    Use `#` for single-line comments and `=begin` and `=end` for multi-line comments.
+
 2. **How to create objects in Ruby?**
-    
-    Objects are instances of classes and can be created using the `new` method of the corresponding class.
-    
+
+    Objects are instances of classes and can be created using the `new` method of the corresponding class.
+
 3. **How to create classes in Ruby?**
-    
-    Use the `class` keyword followed by the class name and end with `end`. Inside the class, define instance variables, instance methods, and class methods.
-    
+
+    Use the `class` keyword followed by the class name and end with `end`. Inside the class, define instance variables, instance methods, and class methods.
+
 4. **How to create methods in Ruby?**
-    
-    Use the `def` keyword followed by the method name and parameters. The method body is written between `def` and `end`.
-    
-5. **What is the difference between `super` and `super()` in Ruby?**
-- `super` calls the parent class method with the same arguments as the current method.
-- `super()` calls the parent class method without passing any arguments.
+
+    Use the `def` keyword followed by the method name and parameters. The method body is written between `def` and `end`.
+
+5. **What is the difference between `super` and `super()` in Ruby?**
+- `super` calls the parent class method with the same arguments as the current method.
+- `super()` calls the parent class method without passing any arguments.
 1. **How do modules work in Ruby?**
-    
+
     Modules are collections of methods, constants, and definitions that can be included in classes. They cannot be instantiated but can be included or extended in classes. They are also used as namespaces to avoid naming conflicts.
-    
+
 2. **How do mixins work in Ruby?**
-    
-    Mixins allow classes to include methods from modules using the `include` keyword. They enable code reuse and modularity.
-    
+
+    Mixins allow classes to include methods from modules using the `include` keyword. They enable code reuse and modularity.
+
 3. **Can a private method be called outside a Ruby class?**
-    
-    No, private methods can only be called within the class where they are defined.
-    
-4. **What is the difference between `include` and `extend` in Ruby?**
+
+    Not directly: a private method can only be called with an implicit receiver or `self`. `obj.send(:name)` bypasses it, so `private` is a convention, not security.
+
+4. **What is the difference between `include` and `extend` in Ruby?**
 - `include`: Adds module methods as instance methods.
 - `extend`: Adds module methods as class methods.
 1. **Can you write multi-line strings in Ruby?**
-    
-    Yes, use the "here document" syntax with `<<` followed by an identifier.
-    
-2. **What is the difference between `dup` and `clone` in Ruby?**
-- `dup`: Creates a shallow copy of an object.
-- `clone`: Creates a deep copy of an object.
-1. **How to remove `nil` values from Ruby arrays?**
-    
-    Use the `compact` method to remove `nil` values.
-    
+
+    Yes, use the "here document" syntax with `<<` followed by an identifier.
+
+2. **What is the difference between `dup` and `clone` in Ruby?**
+- Both make a **shallow** copy.
+- `clone` also keeps the frozen state and the singleton methods; `dup` does not.
+- For a deep copy of simple data: `Marshal.load(Marshal.dump(obj))`, or `deep_dup` in Rails.
+1. **How to remove `nil` values from Ruby arrays?**
+
+    Use the `compact` method to remove `nil` values.
+
 2. **What is the difference between procs and lambdas in Ruby?**
 - **Argument checking**: Lambdas check the number of arguments, while procs do not.
 - **Return behavior**: Lambdas return from themselves, while procs return from the enclosing method.
-- **Syntax**: Lambdas use `lambda {}` or `> {}`, while procs use `Proc.new {}` or `proc {}`.
+- **Syntax**: Lambdas use `lambda {}` or `-> {}`, while procs use `Proc.new {}` or `proc {}`.
 1. **How to control access levels for Ruby methods?**
-    
-    Use `public`, `private`, and `protected` keywords to define method visibility.
-    
+
+    Use `public`, `private`, and `protected` keywords to define method visibility.
+
 2. **What are gems in Ruby?**
-    
+
     Gems are packages containing libraries and resources that can be easily installed and used in Ruby projects.
-    
+
 3. **What is Ruby on Rails?**
-    
+
     Ruby on Rails is an open-source web framework written in Ruby. It follows the Model-View-Controller (MVC) pattern and promotes convention over configuration.
-    
+
 4. **How to freeze objects in Ruby?**
-    
-    Use the `freeze` method to make an object immutable.
-    
+
+    Use the `freeze` method to make an object immutable.
+
 5. **How to add and remove items from arrays in Ruby?**
-- **Add**: Use `<<` or `push`.
-- **Remove**: Use `pop`, `shift`, or `delete_at`.
-1. **How to handle exceptions using `catch` in Ruby?**
-    
-    Use `begin`, `rescue`, and `ensure` to handle exceptions. The `rescue` block catches exceptions, and the `ensure` block runs code that must always execute.
-    
+- **Add**: Use `<<` or `push`.
+- **Remove**: Use `pop`, `shift`, or `delete_at`.
+1. **How to handle exceptions using `catch` in Ruby?**
+
+    Use `begin`, `rescue`, and `ensure` to handle exceptions. The `rescue` block catches exceptions, and the `ensure` block runs code that must always execute.
+
 
 ---
 
@@ -1322,7 +1321,7 @@ Here are five critical interview questions for beginners in Ruby on Rails from t
 
 ---
 
-### 1. **Explain what Ruby on Rails is.**
+### 1. **Explain what Ruby on Rails is.**
 
 **Expected Answer:**
 
@@ -1330,7 +1329,7 @@ Ruby on Rails is an open-source, server-side web application framework written i
 
 ---
 
-### 2. **What does Rails migration mean?**
+### 2. **What does Rails migration mean?**
 
 **Expected Answer:**
 
@@ -1338,7 +1337,7 @@ Candidates should be aware that developers use migrations to modify databases in
 
 ---
 
-### 3. **What is a gem in Ruby on Rails?**
+### 3. **What is a gem in Ruby on Rails?**
 
 **Expected Answer:**
 
@@ -1346,15 +1345,15 @@ A gem in Ruby on Rails is a library that developers use to add functionality to 
 
 ---
 
-### 4. **Explain what `delete` does in Ruby on Rails.**
+### 4. **Explain what `delete` does in Ruby on Rails.**
 
 **Expected Answer:**
 
-When answering this question, candidates should not confuse `delete` with `destroy`. They should be able to explain that `delete` removes a record from the database, while `destroy` not only removes the record but also executes any callbacks defined in the model.
+When answering this question, candidates should not confuse `delete` with `destroy`. They should be able to explain that `delete` removes a record from the database, while `destroy` not only removes the record but also executes any callbacks defined in the model.
 
 ---
 
-### 5. **What skills do developers need to use Ruby on Rails effectively?**
+### 5. **What skills do developers need to use Ruby on Rails effectively?**
 
 **Expected Answer:**
 
@@ -1371,7 +1370,7 @@ Developers need both technical and interpersonal skills to use Ruby on Rails eff
 
 ### How do you use nested layouts?
 
-Nested layouts in Ruby on Rails allow you to create a hierarchy of layouts, where one layout can inherit from another. This is useful for maintaining a consistent structure across different parts of an application. For example, you can define a base layout (`application.html.erb`) and then create a nested layout that extends it by using the `content_for` and `yield` methods.
+Nested layouts in Ruby on Rails allow you to create a hierarchy of layouts, where one layout can inherit from another. This is useful for maintaining a consistent structure across different parts of an application. For example, you can define a base layout (`application.html.erb`) and then create a nested layout that extends it by using the `content_for` and `yield` methods.
 
 ---
 
@@ -1383,19 +1382,19 @@ Garbage collection in Ruby on Rails automatically manages memory by reclaiming u
 
 ### Describe what destructive methods are.
 
-Destructive methods in Ruby on Rails are methods that modify the original object they are called on, rather than returning a new object. These methods often end with an exclamation mark (`!`), such as `map!` or `gsub!`.
+Destructive methods in Ruby on Rails are methods that modify the original object they are called on, rather than returning a new object. These methods often end with an exclamation mark (`!`), such as `map!` or `gsub!`.
 
 ---
 
 ### What is a filter in Ruby on Rails?
 
-Filters in Ruby on Rails are methods that run before, after, or around controller actions. They are used to perform tasks like authentication, logging, or data manipulation. Common filter types include `before_action`, `after_action`, and `around_action`.
+Filters in Ruby on Rails are methods that run before, after, or around controller actions. They are used to perform tasks like authentication, logging, or data manipulation. Common filter types include `before_action`, `after_action`, and `around_action`.
 
 ---
 
 ### Explain what observers are in Ruby on Rails.
 
-Observers in Ruby on Rails are used to decouple logic that is not directly related to an object's lifecycle. They observe changes in a model and trigger actions in response, such as sending notifications or updating related records.
+Observers were removed from Rails in version 4. They were used to decouple logic that is not directly related to an object's lifecycle. They observe changes in a model and trigger actions in response, such as sending notifications or updating related records.
 
 ---
 
@@ -1425,13 +1424,13 @@ A symbol in Ruby on Rails is an immutable, lightweight object that represents a 
 
 ### Explain what a string is in Ruby on Rails.
 
-A string in Ruby on Rails is a sequence of characters used to represent text. Strings are mutable and can be manipulated using various methods like `gsub`, `split`, and `upcase`.
+A string in Ruby on Rails is a sequence of characters used to represent text. Strings are mutable and can be manipulated using various methods like `gsub`, `split`, and `upcase`.
 
 ---
 
-### Explain what `destroy` does in Ruby on Rails.
+### Explain what `destroy` does in Ruby on Rails.
 
-The `destroy` method in Ruby on Rails deletes a record from the database and also executes any associated callbacks defined in the model. This ensures that related data or actions are properly handled.
+The `destroy` method in Ruby on Rails deletes a record from the database and also executes any associated callbacks defined in the model. This ensures that related data or actions are properly handled.
 
 ---
 
@@ -1439,7 +1438,7 @@ The `destroy` method in Ruby on Rails deletes a record from the database and a
 
 A proc in Ruby on Rails is an object that encapsulates a block of code, allowing it to be stored in a variable or passed as an argument. 
 
-Procs are similar to lambdas but have some differences in behavior, such as how they handle arguments and the `return` keyword.
+Procs are similar to lambdas but have some differences in behavior, such as how they handle arguments and the `return` keyword.
 
 ---
 
@@ -1459,47 +1458,47 @@ Developers use frameworks like Sidekiq, Resque, and Delayed Job to handle backgr
 
 ### Explain what blocks are in Ruby on Rails.
 
-Blocks in Ruby on Rails are chunks of code that can be passed to methods. They are enclosed in `do...end` or curly braces `{}` and are commonly used with iterators like `each` or `map`.
+Blocks in Ruby on Rails are chunks of code that can be passed to methods. They are enclosed in `do...end` or curly braces `{}` and are commonly used with iterators like `each` or `map`.
 
 ---
 
 ### Explain what Spring is.
 
-Spring in Ruby on Rails is a preloader that speeds up development by keeping the application running in the background. It reduces the time required to reload the application when running commands like `rails console` or `rails test`.
+Spring is a preloader (no longer included by default since Rails 7) that speeds up development by keeping the application running in the background. It reduces the time required to reload the application when running commands like `rails console` or `rails test`.
 
 ---
 
 ### Explain what initializers are in Ruby on Rails.
 
-Initializers in Ruby on Rails are files located in the `config/initializers` directory. They contain code that runs when the application starts, allowing developers to configure settings or set up global variables.
+Initializers in Ruby on Rails are files located in the `config/initializers` directory. They contain code that runs when the application starts, allowing developers to configure settings or set up global variables.
 
 ---
 
-### 1. **What does "skinny controllers, skinny models" mean?**
+### 1. **What does "skinny controllers, skinny models" mean?**
 
 "Skinny controllers, skinny models" is a principle developers should follow as their codebase grows. In such situations, fat models can become difficult to manage, so this principle reminds developers to keep their models "lean."
 
 ---
 
-### 2. **Explain what `count` does in Ruby on Rails.**
+### 2. **Explain what `count` does in Ruby on Rails.**
 
-The `count` method executes SQL queries to count how many records exist in the database. It is useful when the number of records in the database has changed.
-
----
-
-### 3. **Explain what `length` does in Ruby on Rails.**
-
-The `length` method returns the number of items currently in a collection in memory. It differs from `count` because it does not execute a database transaction. It can also be used to count the number of characters in a string.
+The `count` method executes SQL queries to count how many records exist in the database. It is useful when the number of records in the database has changed.
 
 ---
 
-### 4. **Explain what `size` does in Ruby on Rails.**
+### 3. **Explain what `length` does in Ruby on Rails.**
 
-Candidates should recognize that the `size` method performs the same action as the `length` method and that it is an alias for it.
+The `length` method returns the number of items currently in a collection in memory. On an ActiveRecord relation it loads **all** the records first, if they are not loaded yet. It can also be used to count the number of characters in a string.
 
 ---
 
-### 5. **Explain what Spring is.**
+### 4. **Explain what `size` does in Ruby on Rails.**
+
+On an **Array**, `size` is an alias of `length`. On an **ActiveRecord relation** it is not: it counts in memory if the records are loaded, and runs `SELECT COUNT(*)` if they are not. It is usually the best choice.
+
+---
+
+### 5. **Explain what Spring is.**
 
 Developers use Spring as an application preloader to speed up development. They can use it to keep the application running in the background while executing tests, rake tasks, or migrations. With Spring, developers do not need to restart the server when making changes.
 
@@ -1509,7 +1508,7 @@ Developers use Spring as an application preloader to speed up development. They 
 
 ---
 
-### 1. **Explain what ActiveJob is.**
+### 1. **Explain what ActiveJob is.**
 
 **Answer:**
 
@@ -1517,7 +1516,7 @@ ActiveJob is a framework in Ruby on Rails that provides a unified interface for 
 
 ---
 
-### 2. **When should you use ActiveJob?**
+### 2. **When should you use ActiveJob?**
 
 **Answer:**
 
@@ -1525,28 +1524,28 @@ ActiveJob should be used when you need to perform tasks asynchronously, such as 
 
 ---
 
-### 3. **Explain what strong parameters are.**
+### 3. **Explain what strong parameters are.**
 
 **Answer:**
 
-Strong parameters are a security feature in Rails that prevent mass assignment vulnerabilities. They require developers to explicitly specify which parameters are allowed to be updated in the database, typically using the `permit` method in the controller.
+Strong parameters are a security feature in Rails that prevent mass assignment vulnerabilities. They require developers to explicitly specify which parameters are allowed to be updated in the database, typically using the `permit` method in the controller.
 
 ---
 
-### 4. **Explain what naming conventions are in Rails.**
+### 4. **Explain what naming conventions are in Rails.**
 
 **Answer:**
 
 Rails follows a set of naming conventions to maintain consistency and reduce configuration. For example:
 
-- Model names are singular (e.g., `User`).
-- Table names are plural (e.g., `users`).
-- Controller names are plural (e.g., `UsersController`).
-- File names follow snake_case (e.g., `user_controller.rb`).
+- Model names are singular (e.g., `User`).
+- Table names are plural (e.g., `users`).
+- Controller names are plural (e.g., `UsersController`).
+- File names follow snake_case (e.g., `users_controller.rb`).
 
 ---
 
-### 5. **Does Ruby support multiple inheritance?**
+### 5. **Does Ruby support multiple inheritance?**
 
 **Answer:**
 
@@ -1554,7 +1553,7 @@ No, Ruby does not support multiple inheritance directly. Instead, it uses module
 
 ---
 
-### 6. **Does Ruby support single inheritance?**
+### 6. **Does Ruby support single inheritance?**
 
 **Answer:**
 
@@ -1562,7 +1561,7 @@ Yes, Ruby supports single inheritance, where a class can inherit from only one p
 
 ---
 
-### 7. **Give an example of a filter in Ruby on Rails.**
+### 7. **Give an example of a filter in Ruby on Rails.**
 
 **Answer:**
 
@@ -1581,23 +1580,23 @@ end
 
 ---
 
-### 8. **Explain what dynamic finders are.**
+### 8. **Explain what dynamic finders are.**
 
 **Answer:**
 
-Dynamic finders are methods provided by Active Record that allow you to query the database using method names constructed from attribute names. For example, `User.find_by_email("example@example.com")`.
+Dynamic finders are methods provided by Active Record that allow you to query the database using method names constructed from attribute names. For example, `User.find_by_email("example@example.com")`. Today `User.find_by(email: "...")` is preferred.
 
 ---
 
-### 9. **How would you use two databases in an application?**
+### 9. **How would you use two databases in an application?**
 
 **Answer:**
 
-You can use multiple databases in Rails by configuring them in `config/database.yml` and using Active Record's `connects_to` method to specify which models connect to which database.
+You can use multiple databases in Rails by configuring them in `config/database.yml` and using Active Record's `connects_to` method to specify which models connect to which database.
 
 ---
 
-### 10. **Explain what a Rails engine is.**
+### 10. **Explain what a Rails engine is.**
 
 **Answer:**
 
@@ -1605,15 +1604,15 @@ A Rails engine is a mini-application that can be mounted within another Rails ap
 
 ---
 
-### 11. **Explain what an asset pipeline is.**
+### 11. **Explain what an asset pipeline is.**
 
 **Answer:**
 
-The asset pipeline is a framework in Rails that compiles and serves static assets like JavaScript, CSS, and images. It minifies and concatenates files to improve performance and supports preprocessors like SASS and CoffeeScript.
+The asset pipeline serves JavaScript, CSS and images with a digest in the file name, so browsers can cache them forever. Since Rails 8 the default is **Propshaft**, which does only that; bundling and Sass are left to other tools. The older **Sprockets** also compiled and concatenated.
 
 ---
 
-### 12. **Is Ruby a flexible language? Why or why not?**
+### 12. **Is Ruby a flexible language? Why or why not?**
 
 **Answer:**
 
@@ -1621,7 +1620,7 @@ Yes, Ruby is a flexible language because it allows developers to modify its beha
 
 ---
 
-### 13. **What is Active Record in Ruby on Rails?**
+### 13. **What is Active Record in Ruby on Rails?**
 
 **Answer:**
 
@@ -1629,17 +1628,17 @@ Active Record is the ORM (Object-Relational Mapping) layer in Rails that connect
 
 ---
 
-### 14. **Are instance methods private or public?**
+### 14. **Are instance methods private or public?**
 
 **Answer:**
 
-Instance methods in Ruby are public by default. You can make them private or protected using the `private` or `protected` keywords.
+Instance methods in Ruby are public by default. You can make them private or protected using the `private` or `protected` keywords.
 
 ### 📌 Resumo
 
 | Modificador | Pode ser chamado de fora? | Pode ser chamado com `self`? | Pode ser chamado por outra instância da mesma classe? |
 | --- | --- | --- | --- |
-| `private` | ❌ Não | ❌ Não | ❌ Não |
+| `private` | ❌ Não | ✅ Sim (desde o Ruby 2.7) | ❌ Não |
 | `protected` | ❌ Não | ✅ Sim | ✅ Sim |
 
 Se precisar encapsular métodos que **apenas a própria classe deve acessar**, use `private`.
@@ -1648,15 +1647,15 @@ Se quiser permitir que **outras instâncias da mesma classe acessem o método**,
 
 ---
 
-### 15. **How is Ruby on Rails similar to Python?**
+### 15. **How is Ruby on Rails similar to Python?**
 
 **Answer:**
 
-Both Ruby on Rails and Python (with frameworks like Django) are high-level, object-oriented programming languages with a focus on developer productivity. They both follow the MVC (Model-View-Controller) pattern and emphasize convention over configuration.
+The question compares a framework with a language: the fair pairs are Ruby with Python, and Rails with Django. Rails and Django are both full-stack, with ORM and migrations. Django calls its layers MTV and prefers explicit configuration, while Rails favors convention.
 
 ---
 
-### 16. **How is Ruby on Rails different from Python?**
+### 16. **How is Ruby on Rails different from Python?**
 
 **Answer:**
 
@@ -1664,28 +1663,28 @@ Ruby on Rails is a full-stack web framework, while Python is a general-purpose l
 
 ---
 
-### 17. **Describe the types of associations models can have in Ruby on Rails.**
+### 17. **Describe the types of associations models can have in Ruby on Rails.**
 
 **Answer:**
 
 Rails supports several types of associations:
 
-- **One-to-one**: `has_one` and `belongs_to`.
-- **One-to-many**: `has_many` and `belongs_to`.
-- **Many-to-many**: `has_many :through` or `has_and_belongs_to_many`.
+- **One-to-one**: `has_one` and `belongs_to`.
+- **One-to-many**: `has_many` and `belongs_to`.
+- **Many-to-many**: `has_many :through` or `has_and_belongs_to_many`.
 
 ---
 
-### 18. **Explain how class variables are different from instance variables.**
+### 18. **Explain how class variables are different from instance variables.**
 
 **Answer:**
 
-- **Class variables** (`@@variable`) are shared across all instances of a class and its subclasses.
-- **Instance variables** (`@variable`) are unique to each instance of a class.
+- **Class variables** (`@@variable`) are shared across all instances of a class and its subclasses.
+- **Instance variables** (`@variable`) are unique to each instance of a class.
 
 ---
 
-### 19. **What is a closure in Ruby on Rails?**
+### 19. **What is a closure in Ruby on Rails?**
 
 **Answer:**
 
@@ -1695,34 +1694,34 @@ In Ruby, blocks, procs, and lambdas are examples of closures.
 
 ---
 
-### 20. **Explain the difference between `#equal?` and `#==`.**
+### 20. **Explain the difference between `#equal?` and `#==`.**
 
 **Answer:**
 
-- `#equal?` checks if two objects are the same instance (i.e., have the same object ID).
-- `#==` checks if two objects have the same value.
+- `#equal?` checks if two objects are the same instance (i.e., have the same object ID).
+- `#==` checks if two objects have the same value.
 
 ---
 
-### 21. **Explain the difference between `Array#each` and `Array#map`.**
+### 21. **Explain the difference between `Array#each` and `Array#map`.**
 
 **Answer:**
 
-- `Array#each` iterates over an array and executes a block for each element, returning the original array.
-- `Array#map` iterates over an array, executes a block for each element, and returns a new array with the results of the block.
+- `Array#each` iterates over an array and executes a block for each element, returning the original array.
+- `Array#map` iterates over an array, executes a block for each element, and returns a new array with the results of the block.
 
 ---
 
-### 22. **Explain the difference between `raise`/`rescue` and `throw`/`catch`.**
+### 22. **Explain the difference between `raise`/`rescue` and `throw`/`catch`.**
 
 **Answer:**
 
-- `raise`/`rescue` is used for error handling and exceptions.
-- `throw`/`catch` is used for control flow and is not related to exceptions.
+- `raise`/`rescue` is used for error handling and exceptions.
+- `throw`/`catch` is used for control flow and is not related to exceptions.
 
 ---
 
-### 23. **What is a Hash in Ruby on Rails?**
+### 23. **What is a Hash in Ruby on Rails?**
 
 **Answer:**
 
@@ -1730,7 +1729,7 @@ A Hash is a collection of key-value pairs, similar to a dictionary. It allows yo
 
 ---
 
-### 24. **What is JSON?**
+### 24. **What is JSON?**
 
 **Answer:**
 
@@ -1738,7 +1737,7 @@ JSON (JavaScript Object Notation) is a lightweight data interchange format that 
 
 ---
 
-### 25. **Explain what the splat operator is.**
+### 25. **Explain what the splat operator is.**
 
 **Answer:**
 
@@ -1757,31 +1756,31 @@ end
 
 ---
 
-### 1. **Explain what the splat operator is.**
+### 1. **Explain what the splat operator is.**
 
 Developers use the splat operator (`*`) when passing arguments to a method but do not want to specify how many arguments they are passing. Candidates might mention that there are two types of splat operators: the single splat (`*`) and the double splat (`**`).
 
 ---
 
-### 2. **Explain what ActiveJob is.**
+### 2. **Explain what ActiveJob is.**
 
 ActiveJob is a framework developers use to declare jobs, such as cleanups, billing, and mailings. When developers use ActiveJob, their goal is to ensure that applications have a job infrastructure in place.
 
 ---
 
-### 3. **What is a Hash in Ruby on Rails?**
+### 3. **What is a Hash in Ruby on Rails?**
 
 Advanced candidates should be able to explain that a Hash is a type of Ruby class. It is a collection of key/value pairs that makes it easier for developers to access values by keys.
 
 ---
 
-### 4. **What is Active Record in Ruby on Rails?**
+### 4. **What is Active Record in Ruby on Rails?**
 
 Active Record is an Object-Relational Mapping (ORM) layer of code. Developers use Active Record as an interface that operates between the tables of a relational database and the Ruby program code.
 
 ---
 
-### 5. **Describe the types of associations models can have in Ruby on Rails.**
+### 5. **Describe the types of associations models can have in Ruby on Rails.**
 
 Candidates can answer this Ruby on Rails interview question by mentioning that they use associations to create connections between models in a Rails application. They can then explain that Active Record supports three main types of associations:
 
@@ -1790,3 +1789,91 @@ Candidates can answer this Ruby on Rails interview question by mentioning that t
 - **Many-to-many**: A relationship where an instance of the first type of object is linked to one or more instances of a second type of object, and an instance of the second type of object is linked to one or more instances of the first type of object.
 
 ---
+
+---
+
+# Corrections and traps
+
+Points that many question lists get wrong. All of these run:
+
+```ruby run
+# Only nil and false are falsy
+puts [0, "", [], nil, false].map { |v| v ? true : false }.inspect
+# => [true, true, true, false, false]
+
+# clone is shallow too
+original = { tags: ["a"] }
+copy = original.clone
+copy[:tags] << "b"
+puts original.inspect.include?("b")  # => true
+
+# clone keeps frozen, dup does not
+puts ["x"].freeze.clone.frozen?, ["x"].freeze.dup.frozen?
+# => true
+# => false
+
+# A constant is not immutable
+LIST = [1]
+LIST << 2
+puts LIST.size                       # => 2
+
+# return inside a proc leaves the METHOD; inside a lambda, only the lambda
+def with_proc = [1].each { return :from_proc } && :end
+def with_lambda = -> { return :ignored }.call && :end
+puts with_proc, with_lambda
+# => from_proc
+# => end
+
+# Class variables are shared with subclasses; class-level instance variables are not
+class Parent
+  @@shared = 1
+  @own = 1
+  class << self
+    attr_accessor :own
+    def shared = @@shared
+    def shared=(v)
+      @@shared = v
+    end
+  end
+end
+class Child < Parent; end
+Child.shared = 99
+Child.own = 99
+puts Parent.shared, Parent.own
+# => 99
+# => 1
+```
+
+## Questions worth preparing
+
+### **What happens between typing the URL and seeing the page in Rails?**
+
+DNS → TCP and TLS → load balancer → Puma → Rack middleware (session, cookies, logging) → router → `before_action` → action → Active Record → view → response back through the same middleware.
+
+### **`joins`, `includes`, `preload` or `eager_load`?**
+
+| Method | SQL | Use it to |
+| --- | --- | --- |
+| `joins` | `INNER JOIN`, does not load the association | Filter |
+| `preload` | One query per association | Load without filtering |
+| `eager_load` | One `LEFT OUTER JOIN` | Load **and** filter by the association |
+| `includes` | Chooses between the two above | The default |
+
+### **How do you change a large table without downtime?**
+
+Add the column without a heavy default, backfill in batches outside the migration, add the index with `algorithm: :concurrently`, and add the constraint as not valid, validating it later.
+
+### **When would you *not* use a callback?**
+
+When it touches something outside the record: e-mail, another model, an API. It then runs in seeds, tests and the console too, and before the commit unless you use `after_commit`.
+
+### **How do you find a memory leak?**
+
+Check whether memory grows forever or only settles high (fragmentation; try jemalloc). Then compare two `ObjectSpace` heap dumps taken minutes apart. Common causes: a constant or class variable that accumulates, and loading whole tables.
+
+## References
+
+- [Ruby documentation](https://docs.ruby-lang.org/en/)
+- [Rails Guides: Active Record Querying](https://guides.rubyonrails.org/active_record_querying.html)
+- [Rails Guides: Active Record Callbacks](https://guides.rubyonrails.org/active_record_callbacks.html)
+- See also: [Rails (guia)](../../backend/ruby/rails/rails.md), [Ruby](../ruby/ruby.md), [Back-end questions](../backend/backend.md)

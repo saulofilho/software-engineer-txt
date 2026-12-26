@@ -17,12 +17,12 @@ Este guia aborda, em nível avançado, o **Helm**, o gerenciador de pacotes para
 
 ---
 
-## 2. Arquitetura do Helm v3
+## 2. Arquitetura (Helm 3 e 4)
 
 * **Cliente-Only**: CLI único, sem servidor no cluster.
 * **Helm Activities**:
 
-  1. **Init**: configuração local de repositórios e cache
+  1. **Create**: `helm create` gera o esqueleto de um chart
   2. **Install**: cria um **release** a partir de um chart
   3. **Upgrade**: aplica mudanças a um release existente
   4. **Rollback**: reverte para versão anterior do release
@@ -39,7 +39,7 @@ Este guia aborda, em nível avançado, o **Helm**, o gerenciador de pacotes para
 * **Linux/macOS** (via script):
 
   ```bash
-  curl https://raw.githubusercontent.com/helm/helm/master/scripts/get-helm-3 | bash
+  curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
   ```
 * **Homebrew** (macOS/Linux):
 
@@ -55,8 +55,8 @@ Este guia aborda, em nível avançado, o **Helm**, o gerenciador de pacotes para
 ### 3.2 Configurar Repositórios Padrão
 
 ```bash
-helm repo add stable https://charts.helm.sh/stable
-helm repo add bitnami https://charts.bitnami.com/bitnami
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add jetstack https://charts.jetstack.io
 helm repo update
 ```
 
@@ -109,8 +109,8 @@ version: 1.2.3
 appVersion: "1.16.0"
 dependencies:
   - name: redis
-    version: "14.x.x"
-    repository: https://charts.bitnami.com/bitnami
+    version: "~1.2.0"
+    repository: https://charts.example.com
 ```
 
 ### 5.2 `values.yaml`
@@ -119,7 +119,7 @@ dependencies:
 replicaCount: 2
 image:
   repository: myapp
-  tag: latest
+  tag: "1.4.2"   # nunca latest: o rollback deixaria de voltar a versão
 service:
   type: ClusterIP
   port: 80
@@ -165,9 +165,10 @@ helm dependency build mychart/
   apiVersion: batch/v1
   kind: Job
   metadata:
-    name: "{{ include "mychart.fullname" . }}-migrate"
+    name: {{ include "mychart.fullname" . }}-migrate
     annotations:
-      "helm.sh/hook": pre-upgrade
+      "helm.sh/hook": pre-install,pre-upgrade
+      "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
   spec:
     template:
       spec:
@@ -217,7 +218,7 @@ helm lint mychart/
 
 * Use **SemVer** (`MAJOR.MINOR.PATCH`) no `Chart.yaml`.
 * Publique cada alteração de chart como nova versão.
-* Remova versões obsoletas e atualize `index.yaml`.
+* Não apague nem sobrescreva versões publicadas: alguém pode depender delas.
 
 ---
 
@@ -240,8 +241,8 @@ helm lint mychart/
   run: helm lint mychart/
 - name: Package Chart
   run: helm package mychart/ --destination charts/
-- name: Publish to S3
-  run: aws s3 sync charts/ s3://meu-bucket/charts --acl public-read
+- name: Publish (registro OCI)
+  run: helm push charts/mychart-1.2.3.tgz oci://ghcr.io/minha-org/charts
 ```
 
 ---
@@ -267,10 +268,89 @@ helm lint mychart/
 4. **Versão Semântica**: evolua charts de forma estável.
 5. **Automação**: pipelines para lint, testes e deploy.
 6. **Monitore releases**: use `helm status` e alertas.
-7. **Evite Tiller** (Helm v2); claro adote Helm v3.
+7. **Helm 2 (com Tiller)** está fora de suporte desde 2020. Use o Helm 4, ou o 3 enquanto ele receber correções.
 
 ---
 
 ## Conclusão
 
 Helm transforma a experiência de gerenciamento de aplicações em Kubernetes, provendo estrutura, versionamento e automação. Domine a criação de charts, repositórios e pipelines para operar ambientes em larga escala com segurança e eficiência.
+
+---
+
+> O repositório `stable` foi arquivado em 2020. Em 2025 a Bitnami reduziu seu catálogo gratuito de imagens, e muito tutorial com `bitnami/...` deixou de funcionar. Confira quem mantém o chart antes de depender dele.
+
+## Um template por dentro
+
+```yaml
+# templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mychart.fullname" . }}
+  labels: {{- include "mychart.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels: {{- include "mychart.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "mychart.selectorLabels" . | nindent 8 }}
+      annotations:
+        # muda quando o ConfigMap muda, e isso reinicia os pods
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: app
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+```
+
+`nindent` quebra a linha e recua; `{{-` apaga o espaço anterior. A maioria dos erros de Helm é de recuo.
+
+## Validar os valores com schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["replicaCount", "image"],
+  "properties": {
+    "replicaCount": { "type": "integer", "minimum": 1 }
+  }
+}
+```
+
+Salvo como `values.schema.json`, faz `helm install --set replicaCount=dois` falhar com uma mensagem clara.
+
+## Precedência dos valores
+
+Do mais fraco ao mais forte: `values.yaml` do chart → `-f a.yaml` → `-f b.yaml` → `--set`. Listas são **substituídas** inteiras; mapas são mesclados.
+
+## Rotina segura de deploy
+
+```bash
+helm lint mychart/
+helm template mychart/ -f prod.yaml | kubectl apply --dry-run=server -f -
+helm diff upgrade loja mychart/ -f prod.yaml          # plugin helm-diff
+helm upgrade --install loja mychart/ -f prod.yaml --wait --timeout 5m
+helm history loja
+helm rollback loja 3
+```
+
+Se o `upgrade` falhar, volte sozinho com `--rollback-on-failure` (Helm 4) ou `--atomic` (Helm 3).
+
+## Armadilhas
+
+- **Rollback não desfaz migração de banco.** Faça migrações compatíveis com a versão anterior.
+- **CRDs na pasta `crds/`** são instaladas uma vez e nunca atualizadas pelo Helm.
+- **Segredo em `--set`** fica no histórico do shell e no release, que é um Secret legível por quem tem acesso ao namespace.
+- **Editar com `kubectl edit`**: o próximo `helm upgrade` pode desfazer ou entrar em conflito.
+
+## Referências
+
+- [Helm: documentação](https://helm.sh/docs/)
+- [Boas práticas de charts](https://helm.sh/docs/chart_best_practices/)
+- [Registros OCI](https://helm.sh/docs/topics/registries/)
+- [Artifact Hub](https://artifacthub.io/)
+- Veja também: [Kubernetes](kubernets.md), [OpenShift](../../red-hat/openshift/openshift.md)

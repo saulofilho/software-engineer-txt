@@ -1,18 +1,18 @@
 # Guia Completo de Red Hat
 
-Este guia apresenta, em nível avançado, o **Red Hat Enterprise Linux (RHEL)** e o ecossistema da Red Hat para ambientes corporativos, cobrindo arquitetura, instalação, gerenciamento de pacotes, segurança, automação, contêineres e boas práticas.
+Este guia apresenta, em nível avançado, o **Red Hat Enterprise Linux (RHEL)** e o ecossistema da Red Hat para ambientes corporativos, cobrindo arquitetura, instalação, gerenciamento de pacotes, segurança, automação, contêineres e boas práticas.
 
 ---
 
 ## 1. Introdução ao Ecossistema Red Hat
 
-* **Red Hat Enterprise Linux (RHEL)**: distribuição Linux corporativa com suporte comercial.
+* **Red Hat Enterprise Linux (RHEL)**: distribuição Linux corporativa com suporte comercial.
 * **Projetos upstream**: Fedora (inovação rápida), CentOS Stream (pré-lançamento RHEL).
 * **Produtos associados**:
 
-  * **Red Hat Satellite**: gestão de ciclo de vida e patching de RHEL.
-  * **Red Hat Ansible Automation Platform**: automação de TI.
-  * **Red Hat OpenShift**: plataforma de contêineres Kubernetes.
+  * **Red Hat Satellite**: gestão de ciclo de vida e patching de RHEL.
+  * **Red Hat Ansible Automation Platform**: automação de TI.
+  * **Red Hat OpenShift**: plataforma de contêineres Kubernetes.
 
 ---
 
@@ -26,7 +26,8 @@ Este guia apresenta, em nível avançado, o **Red Hat Enterprise Linux (RHEL)** 
 * **Suporte de Hardware**: certificações de ISVs e OEMs.
 * **Modelos de Suporte**:
 
-  * Standard (3 anos), Extended Life Cycle Support (ELS).
+  * Cada versão principal tem 10 anos de ciclo de vida, com extensão paga (ELS). *Standard* e *Premium* são níveis de atendimento.
+* **Versões**: RHEL 8 (2019), 9 (2022) e 10 (2025).
 
 ---
 
@@ -34,8 +35,8 @@ Este guia apresenta, em nível avançado, o **Red Hat Enterprise Linux (RHEL)** 
 
 ### 3.1 Preparação
 
-* Requisitos mínimos: 2 CPU, 4 GB RAM, 20 GB disco.
-* Arquiteturas suportadas: x86\_64, ARM 64.
+* Requisitos mínimos: 2 CPU, 4 GB RAM, 20 GB disco.
+* Arquiteturas suportadas: x86\_64, ARM 64, IBM Power e IBM Z. O RHEL 10 exige x86-64-v3.
 
 ### 3.2 Instalação via ISO
 
@@ -51,23 +52,24 @@ Este guia apresenta, em nível avançado, o **Red Hat Enterprise Linux (RHEL)** 
 ### 3.3 Registro e Subscrição
 
 ```bash
-subscription-manager register --username user --password pass
-subscription-manager attach --pool=<POOL_ID>
-subscription-manager repos --enable=rhel-8-for-x86_64-appstream-rpms
+# Com chave de ativação, a senha não fica no histórico do shell
+sudo subscription-manager register --org=<ORG_ID> --activationkey=<CHAVE>
+subscription-manager status
+sudo subscription-manager repos --enable=codeready-builder-for-rhel-9-$(arch)-rpms
 ```
 
-* **Pools**: IDs de subscrição para diferentes conjuntos de repos.
+* **Simple Content Access**: hoje basta registrar; o antigo `attach --pool` não é mais necessário.
 * **Repos**: AppStream, BaseOS, Extras, Supplementary.
 
 ---
 
 ## 4. Gestão de Pacotes com DNF/YUM
 
-* **DNF** em RHEL 8+: transacional, depsolver melhorado.
+* **DNF** em RHEL 8+: transacional, depsolver melhorado.
 * **Comandos**:
 
   * `dnf install <pkg>`, `dnf update`, `dnf remove`.
-  * `dnf module list`, `dnf module enable <stream>` para AppStream modules.
+  * `dnf module list`, `dnf module enable <stream>` para AppStream modules (RHEL 8 e 9; o 10 não usa módulos).
   * `dnf config-manager` para gerenciar repositorios.
   * `dnf history` para reverter transações.
 
@@ -138,7 +140,7 @@ subscription-manager repos --enable=rhel-8-for-x86_64-appstream-rpms
 * Auditorias automatizadas com **OpenSCAP**.
 
   ```bash
-  oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_standard /usr/share/xml/scap/ssg/content/ssg-rhel8-ds.xml
+  oscap xccdf eval --profile xccdf_org.ssgproject.content_profile_cis /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
   ```
 
 ---
@@ -161,24 +163,23 @@ subscription-manager repos --enable=rhel-8-for-x86_64-appstream-rpms
 * Substituto rootless para Docker.
 
   ```bash
-  podman pull registry.redhat.io/rhel8/httpd-24
-  podman run -d -p 8080:80 httpd-24
+  podman run -d --name web -p 8080:8080 registry.access.redhat.com/ubi9/httpd-24
   ```
-* **Builds** com `buildah`, orquestração com `podman generate kube`.
+* **Builds** com `buildah`, serviços com **Quadlet** (abaixo), manifesto com `podman kube generate`.
 
 ---
 
 ## 8. Automação com Ansible
 
-* **Ansible modules** para RHEL: `yum`, `subscription_manager`, `selinux`, `firewalld`.
+* **Ansible modules** para RHEL: `ansible.builtin.dnf`, `community.general.redhat_subscription`, `ansible.posix.selinux`, `ansible.posix.firewalld`.
 * **Inventário dinâmico**: Satellite, AWS, etc.
-* **Galaxy roles** oficiais da Red Hat.
+* **Galaxy roles** oficiais da Red Hat.
 
 ---
 
 ## 9. Gerenciamento de Ciclo de Vida: Satellite
 
-* **Red Hat Satellite**: provisioning PXE, patch management, config management.
+* **Red Hat Satellite**: provisioning PXE, patch management, config management.
 * **Katello** plugin: gerencia conteúdo (repos, errata).
 * **Provisioning**: hosts, activation keys, content views.
 
@@ -188,14 +189,14 @@ subscription-manager repos --enable=rhel-8-for-x86_64-appstream-rpms
 
 * **Performance Co-Pilot (PCP)**, **tuned** profiles.
 * **Metrics**: **Prometheus Node Exporter**, **Grafana**.
-* **Tracing**: **LTTng**, **systemtap**.
+* **Tracing**: **eBPF** (`bcc-tools`, `bpftrace`), **SystemTap**.
 
 ---
 
 ## 11. Atualizações e Patching
 
-* **Leapp** para upgrades in-place (RHEL 7→8).
-* **dnf upgrade**, errata com `yum update --advisory=RHSA-xxxx:xxxx`.
+* **Leapp** para upgrades in-place entre versões principais (7→8, 8→9, 9→10).
+* **dnf upgrade**, só segurança: `dnf upgrade --security`; um aviso específico: `dnf upgrade --advisory=RHSA-xxxx:xxxx`.
 * **Satellite** ou **Ansible** para escala.
 
 ---
@@ -215,4 +216,94 @@ subscription-manager repos --enable=rhel-8-for-x86_64-appstream-rpms
 
 ## Conclusão
 
-O ecossistema Red Hat oferece soluções robustas para ambientes corporativos, desde o sistema operacional até automação e orquestração de contêineres. Seguindo as práticas apresentadas, você garantirá segurança, escalabilidade e eficiência operacional.
+O ecossistema Red Hat oferece soluções robustas para ambientes corporativos, desde o sistema operacional até automação e orquestração de contêineres. Seguindo as práticas apresentadas, você garantirá segurança, escalabilidade e eficiência operacional.
+
+---
+
+## Laboratório: publicar um site com SELinux ligado
+
+```bash
+sudo dnf install -y httpd
+sudo mkdir -p /srv/site && echo "olá" | sudo tee /srv/site/index.html
+sudo sed -i 's|/var/www/html|/srv/site|g' /etc/httpd/conf/httpd.conf
+sudo systemctl enable --now httpd
+curl localhost                       # 403: o SELinux não deixa o httpd ler /srv/site
+```
+
+O conserto certo é dar o **rótulo** certo, não desligar o SELinux:
+
+```bash
+sudo ausearch -m avc -ts recent                                  # o que foi negado
+sudo semanage fcontext -a -t httpd_sys_content_t '/srv/site(/.*)?'
+sudo restorecon -Rv /srv/site
+curl localhost                       # olá
+sudo firewall-cmd --permanent --add-service=http && sudo firewall-cmd --reload
+```
+
+Porta fora do padrão: `sudo semanage port -a -t http_port_t -p tcp 8888`. Conexão do httpd a um banco: `sudo setsebool -P httpd_can_network_connect_db on`.
+
+## Container como serviço, sem root (Quadlet)
+
+```ini
+# ~/.config/containers/systemd/web.container
+[Container]
+Image=registry.access.redhat.com/ubi9/httpd-24
+PublishPort=8080:8080
+Volume=%h/site:/var/www/html:Z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user start web
+loginctl enable-linger $USER   # continua rodando depois do logout
+```
+
+O `:Z` rotula o volume para o SELinux. Sem ele, o container não lê a pasta.
+
+## O mesmo com Ansible
+
+```yaml
+- hosts: web
+  become: true
+  tasks:
+    - name: Instala o Apache
+      ansible.builtin.dnf:
+        name: httpd
+        state: present
+    - name: Libera HTTP no firewall
+      ansible.posix.firewalld:
+        service: http
+        permanent: true
+        immediate: true
+        state: enabled
+    - name: Liga e habilita o serviço
+      ansible.builtin.service:
+        name: httpd
+        state: started
+        enabled: true
+```
+
+## Alternativas compatíveis
+
+AlmaLinux e Rocky Linux acompanham o RHEL sem custo. O **CentOS Stream** vem **antes** do RHEL: serve para testar o que está chegando. O CentOS Linux clássico acabou em 2024. A Red Hat também oferece uma assinatura gratuita de desenvolvedor, para até 16 sistemas.
+
+## Armadilhas
+
+- **`setenforce 0` como solução**: some o sintoma e a proteção.
+- **Regra de firewall sem `--permanent`** some no reboot; só com `--permanent`, não vale agora. Faça os dois.
+- **`chmod 777`**: não resolve negação do SELinux.
+- **Atualizar o kernel e não reiniciar**: `dnf needs-restarting -r` diz se precisa.
+
+## Referências
+
+- [RHEL: documentação](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/)
+- [Ciclo de vida do RHEL](https://access.redhat.com/support/policy/updates/errata)
+- [Podman: Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html)
+- [Red Hat Developer](https://developers.redhat.com/)
+- Veja também: [Linux](../../cpu/linux/linux.md), [OpenShift](openshift/openshift.md)

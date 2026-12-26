@@ -6,11 +6,11 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 
 ## 1. O que é OpenShift?
 
-* Plataforma de containers empresarial, desenvolvida pela Red Hat, que estende o Kubernetes com funcionalidades de PaaS (Platform as a Service).
+* Plataforma de containers empresarial, desenvolvida pela Red Hat, que estende o Kubernetes com funcionalidades de PaaS (Platform as a Service).
 * Inclui:
 
-  * **OKD** (Origin Community Distribution) versão comunitária.
-  * **OpenShift Container Platform** (OCP) versão suportada pela Red Hat.
+  * **OKD**, a distribuição comunitária.
+  * **OpenShift Container Platform** (OCP) versão suportada pela Red Hat.
 * Objetivos:
 
   1. Simplificar deploy e gerenciamento de aplicações em containers.
@@ -23,12 +23,12 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 
 ### 2.1 Componentes Principais
 
-* **Control Plane (Masters)**:
+* **Control Plane**:
 
   * API Server, Controller Manager, Scheduler, etcd.
 * **Worker Nodes**:
 
-  * kubelet, CRI-O/Docker, SDN (Open vSwitch), conectados ao schedulers.
+  * kubelet, CRI-O (o Docker saiu no OpenShift 4) e a rede OVN-Kubernetes.
 * **Ingress & Routers**:
 
   * HAProxy ou Routes para expor serviços externamente.
@@ -44,8 +44,8 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 
 ### 2.2 SDN e NetworkPolicies
 
-* **OpenShift SDN**: plugin CNI padrão, suporta multitenancy via NetworkPolicy.
-* **OpenShift OVN-Kubernetes**: alternativa que utiliza OVN para redes avançadas.
+* **OVN-Kubernetes**: plugin de rede padrão desde a versão 4.12; suporta NetworkPolicy, IPv6 e criptografia entre nós.
+* **OpenShift SDN**: o plugin antigo. Foi removido na 4.17; clusters que ainda o usam precisam migrar antes de atualizar.
 
 ---
 
@@ -64,29 +64,30 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 
 * **Hardware**:
 
-  * Mínimo 3 masters (2 CPU, 8 GB RAM) e 3 workers (4 CPU, 16 GB RAM).
+   * Mínimo: 3 nós de control plane (4 vCPU, 16 GB cada) e 2 workers (2 vCPU, 8 GB cada). Para estudar, use o OpenShift Local.
 * **Rede**:
 
   * DNS wildcard, load balancer para API e ingress.
 * **Armazenamento**:
 
-  * NFS, GlusterFS, Ceph, ou provedor CSI.
+  * Qualquer provedor CSI (EBS, Azure Disk, Ceph via OpenShift Data Foundation, NFS).
 
 ### 3.3 Passos Básicos (IPI em AWS)
 
-1. **Pré-requisitos**: AWS CLI configurado, domínio configurado no Route 53.
+1. **Pré-requisitos**: AWS CLI configurado, domínio configurado no Route 53.
 2. **Download do instalador**:
 
    ```bash
-   ocp-install-linux-amd64
+   curl -LO https://mirror.openshift.com/pub/openshift-v4/clients/ocp/stable/openshift-install-linux.tar.gz
+   tar -xzf openshift-install-linux.tar.gz
    ```
-3. **Criar arquivo install-config.yaml** com credenciais e configurações.
+3. **Criar o `install-config.yaml`**: `./openshift-install create install-config`. Guarde uma cópia; o instalador consome o arquivo.
 4. **Executar**:
 
    ```bash
    ./openshift-install create cluster
    ```
-5. **Acessar Console**: [https://console-openshift-console.apps](https://console-openshift-console.apps).\<domínio>
+5. **Acessar Console**: `https://console-openshift-console.apps.<cluster>.<domínio>`
 
 ---
 
@@ -129,13 +130,14 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 * Constrói imagens a partir de código-fonte e builder images.
 
   ```bash
-  oc new-app registry.redhat.io/openshift4/jenkins-2-rhel7~https://github.com/my/repo.git
+  oc new-app nodejs~https://github.com/sclorg/nodejs-ex.git --name=exemplo
   ```
 
-### 5.3 DeployConfigs e Rollouts
+### 5.3 Deployments e Rollouts
 
-* **DeploymentConfig**: objeto OpenShift com triggers automáticos.
-* **Rollout strategies**: Recreate, Rolling, Custom.
+* **Deployment**: o objeto padrão do Kubernetes; use este.
+* **DeploymentConfig**: objeto próprio do OpenShift, obsoleto desde a 4.14.
+* **Estratégias**: Recreate e RollingUpdate.
 
 ---
 
@@ -157,8 +159,8 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 
 ### 7.2 Logging Centralizado
 
-* **EFK Stack**: Elasticsearch, Fluentd, Kibana.
-* Visualização via Kibana ou Kibana integrado em Console.
+* **Vector** coleta e **Loki** guarda; a consulta fica no próprio console.
+* A pilha antiga (Elasticsearch, Fluentd, Kibana) foi descontinuada.
 
 ---
 
@@ -192,7 +194,7 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 ## 10. Troubleshooting e Recuperação
 
 * **Diagnóstico**: `oc adm must-gather`, logs do API Server e kubelet.
-* **Upgrade**: via `oc adm upgrade` sem downtime.
+* **Upgrade**: `oc adm upgrade`, nó a nó. A aplicação só não cai se tiver mais de uma réplica, `PodDisruptionBudget` e sondas de saúde.
 * **Backups**: etcd snapshots e snapshots de PV.
 
 ---
@@ -211,3 +213,58 @@ Este guia apresenta, de forma detalhada e avançada, o **Red Hat OpenShift**, pl
 ## Conclusão
 
 O OpenShift adiciona automação, segurança e integração a um cluster Kubernetes padrão, habilitando DevOps em grande escala. Dominar seus componentes e práticas garante operações resilientes e seguras em ambientes corporativos.
+
+---
+
+## O que muda em relação ao Kubernetes
+
+| Tema | Kubernetes | OpenShift |
+| --- | --- | --- |
+| Isolamento | Namespace | Project (namespace com permissões iniciais) |
+| Entrada HTTP | Ingress ou Gateway API, você instala o controlador | Route, com HAProxy pronto (Ingress também funciona) |
+| Usuário do container | Pode ser root, se nada impedir | UID aleatório, sem root, por padrão |
+| Build de imagem | Fora do cluster | BuildConfig, S2I, Pipelines |
+| CLI | `kubectl` | `oc` (aceita os mesmos comandos) |
+
+## Do código à URL
+
+```bash
+oc new-project estudos
+oc new-app nodejs~https://github.com/sclorg/nodejs-ex.git --name=exemplo
+oc logs -f buildconfig/exemplo
+oc create route edge exemplo --service=exemplo   # HTTPS terminado no roteador
+oc get route exemplo -o jsonpath='{.spec.host}'
+```
+
+## O erro mais comum: a imagem que só roda como root
+
+O OpenShift escolhe um UID alto e aleatório, sempre no **grupo 0**. Imagens que escrevem em pastas do root falham com `Permission denied`.
+
+```dockerfile
+FROM registry.access.redhat.com/ubi9/nodejs-22
+COPY --chown=1001:0 . /opt/app-root/src
+RUN npm ci --omit=dev && chmod -R g=u /opt/app-root/src
+USER 1001
+EXPOSE 8080
+CMD ["node", "server.js"]
+```
+
+`chmod g=u` dá ao grupo as permissões do dono, e a porta fica acima de 1024. Não "resolva" concedendo a SCC `anyuid`: isso desliga a proteção.
+
+## Diagnóstico em ordem
+
+```bash
+oc get events --sort-by=.lastTimestamp | tail
+oc describe pod <pod>
+oc logs <pod> --previous
+oc debug deployment/exemplo         # shell com a mesma imagem e configuração
+oc get clusteroperators             # saúde da plataforma
+```
+
+## Referências
+
+- [OpenShift: documentação](https://docs.redhat.com/en/documentation/openshift_container_platform/)
+- [Diretrizes para criar imagens](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/images/creating-images)
+- [OKD](https://okd.io/)
+- [OpenShift Local](https://developers.redhat.com/products/openshift-local/overview)
+- Veja também: [Kubernetes](../../google-cloud-platform/kubernets/kubernets.md), [Helm](../../google-cloud-platform/kubernets/helm.md), [Red Hat](../red-hat.md)

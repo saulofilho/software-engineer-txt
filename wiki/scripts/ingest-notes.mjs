@@ -47,6 +47,11 @@ function extractTitle(content, fallback) {
   return fallback;
 }
 
+// Código não conta como link: `[[ -f arquivo ]]` em bash não é uma nota.
+function stripCode(content) {
+  return content.replace(/^( *)```[\s\S]*?^ *```/gm, '').replace(/`[^`\n]*`/g, '');
+}
+
 function extractWikiLinks(content) {
   const links = [];
   const regex = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
@@ -59,10 +64,10 @@ function extractWikiLinks(content) {
 
 function extractMdLinks(content, fromPath) {
   const links = [];
-  const regex = /\[([^\]]+)\]\(([^)]+\.md)\)/g;
+  const regex = /\[([^\]]+)\]\(((?!https?:)[^)\s]+\.md(?:#[^)\s]*)?)\)/g;
   let match;
   while ((match = regex.exec(content)) !== null) {
-    const target = match[2].split('#')[0];
+    const target = decodeURIComponent(match[2].split('#')[0]);
     const resolved = path.normalize(path.join(path.dirname(fromPath), target));
     links.push(resolved.replace(/\\/g, '/'));
   }
@@ -80,7 +85,8 @@ for (const full of mdFiles) {
   const parts = rel.split('/');
   const category = parts[0] || 'Geral';
   const fileBase = path.basename(rel, '.md');
-  const title = extractTitle(content, fileBase.replace(/-/g, ' '));
+  const prose = stripCode(content);
+  const title = extractTitle(content.replace(/^( *)```[\s\S]*?^ *```/gm, ''), fileBase.replace(/-/g, ' '));
   const id = slugify(rel.replace(/\.md$/, ''));
 
   notes.push({
@@ -89,8 +95,8 @@ for (const full of mdFiles) {
     path: rel,
     category,
     content: content.trim() || `_(Nota vazia: \`${rel}\`)_`,
-    wikiLinks: extractWikiLinks(content),
-    mdLinkPaths: extractMdLinks(content, rel),
+    wikiLinks: extractWikiLinks(prose),
+    mdLinkPaths: extractMdLinks(prose, rel),
   });
 }
 

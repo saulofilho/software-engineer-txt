@@ -1,3 +1,5 @@
+# Arquiteturas no Ruby on Rails
+
 No Ruby on Rails, a arquitetura tradicional segue o padrão **MVC (Model-View-Controller)**, mas existem diversas abordagens arquiteturais que podem ser aplicadas conforme a necessidade do projeto. Algumas das principais são:
 
 ### 1. **Arquitetura em Camadas Tradicional (MVC)**
@@ -28,7 +30,7 @@ No Ruby on Rails, a arquitetura tradicional segue o padrão **MVC (Model-View-Co
 
 ### 5. **Arquitetura Clean (Clean Architecture)**
 
-- Similar ao DDD, mas foca em **separação de responsabilidades**.
+- Combina bem com DDD; foca em **separação de responsabilidades**.
 - Divide o sistema em **regras de negócio puras** (núcleo da aplicação) e **infraestrutura** (banco de dados, APIs).
 - Usa conceitos como **Use Cases**, **Repositories**, **Entities** e **Interfaces**.
 
@@ -50,7 +52,7 @@ No Ruby on Rails, a arquitetura tradicional segue o padrão **MVC (Model-View-Co
 ### 9. **Event-Driven Architecture (EDA)**
 
 - Baseia-se em eventos para comunicação assíncrona entre componentes.
-- Usa **event buses** como Sidekiq, Kafka, ou ActiveSupport::Notifications.
+- Usa um *event bus* (`ActiveSupport::Notifications`, Rails Event Store) ou um broker (Kafka, RabbitMQ). O Sidekiq executa os jobs que reagem; não é um event bus.
 
 ### **Conclusão**
 
@@ -84,9 +86,7 @@ end
 
 ### **View (`app/views/users/index.html.erb`)**
 
-```
-erb
-CopiarEditar
+```erb
 <% @users.each do |user| %>
   <p><%= user.name %></p>
 <% end %>
@@ -139,10 +139,12 @@ end
 
 Aqui dividimos o código em camadas: **Domain**, **Application**, **Infrastructure**, **UI**.
 
-### **Entidade (`app/domain/user.rb`)**
+### **Entidade (`app/domain/member.rb`)**
+
+> A entidade **não** pode se chamar `User` se o model do ActiveRecord já tem esse nome: em Ruby, as duas seriam a mesma classe.
 
 ```ruby
-class User
+class Member
   attr_reader :name
 
   def initialize(name)
@@ -157,7 +159,7 @@ end
 ```ruby
 class UserRepository
   def find_all
-    User.all.map { |user| User.new(user.name) }
+    User.all.map { |user| Member.new(user.name) }
   end
 end
 
@@ -227,11 +229,13 @@ end
 
 Aqui seguimos o padrão de camadas.
 
-### **Entidade (`app/domain/user.rb`)**
+### **Entidade (`app/domain/member.rb`)**
+
+> A entidade **não** pode se chamar `User` se o model do ActiveRecord já tem esse nome: em Ruby, as duas seriam a mesma classe.
 
 ```ruby
-class User
-  attr_accessor :name
+class Member
+  attr_reader :name
 
   def initialize(name)
     @name = name
@@ -260,7 +264,7 @@ end
 ```ruby
 class UserRepository
   def all
-    User.all.map { |u| User.new(u.name) }
+    User.all.map { |u| Member.new(u.name) }
   end
 end
 
@@ -419,3 +423,63 @@ end
 ```
 
 ### **Uso no Controller**
+
+---
+
+## Qual escolher
+
+| Situação | Comece por | Estudo |
+| --- | --- | --- |
+| CRUD, time pequeno | MVC do Rails e nada mais | [MVC](mvc/mvc.md) |
+| Uma ação com vários passos | Service object | [Service Objects](service-objects/service-objects.md), [Interactor](interactor-pattern/interactor-pattern.md) |
+| Trocar gateway ou provedor externo | Hexagonal, **só nessa borda** | [Hexagonal](hexagonal/hexagonal.md) |
+| Regras complexas, vocabulário próprio do negócio | DDD | [DDD](domain-driven-design/domain-driven-design.md) |
+| Leitura muito diferente da escrita | Query objects; depois CQRS | [CQRS](../backend/ruby/event-driven-ruby/event-driven-ruby.md) |
+| Várias reações a um mesmo fato | Eventos | [Event Driven Ruby](../backend/ruby/event-driven-ruby/event-driven-ruby.md) |
+
+## Exemplo executável: a borda é o que importa
+
+A regra fica em Ruby puro, e o mundo externo entra pelo construtor:
+
+```ruby run
+class PlaceOrder
+  Result = Data.define(:ok, :value)
+
+  def initialize(orders:, payments:)
+    @orders, @payments = orders, payments
+  end
+
+  def call(total:)
+    return Result.new(ok: false, value: "total inválido") unless total.positive?
+
+    id = @payments.charge(total)
+    @orders << { payment_id: id, total: total }
+    Result.new(ok: true, value: id)
+  end
+end
+
+class FakePayments # no lugar do gateway real
+  def charge(_total) = "pag_1"
+end
+
+orders = []
+place = PlaceOrder.new(orders: orders, payments: FakePayments.new)
+puts place.call(total: 0).value   # => total inválido
+puts place.call(total: 50).value  # => pag_1
+puts orders.size                  # => 1
+```
+
+O teste roda em milissegundos, sem Rails e sem rede. Se a mudança que você propõe não melhora isso, talvez seja só mais uma camada.
+
+## Armadilhas
+
+- **Repository por cima do ActiveRecord sem motivo**: ele já é uma camada de acesso a dados.
+- **`UserService` com vinte métodos**: volta a ser o model gigante, em outra pasta. Uma classe por ação.
+- **Adotar tudo de uma vez**: escolha a parte mais dolorosa, mude só ela e compare.
+
+## Referências
+
+- [Rails Guides](https://guides.rubyonrails.org/)
+- [Martin Fowler: Catalog of Patterns of Enterprise Application Architecture](https://martinfowler.com/eaaCatalog/)
+- [Packwerk (Shopify)](https://github.com/Shopify/packwerk)
+- Veja também: [Arquiteturas de software](software-architectures.md), [SOLID](../engineering-principles/solid/solid.md)

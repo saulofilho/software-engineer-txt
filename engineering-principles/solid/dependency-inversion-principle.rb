@@ -1,46 +1,31 @@
-# Antes de aplicar DIP
-class LightBulb
-  def turn_on
-    puts "Bulb is on"
+# Antes de aplicar DIP: Switch só sabe ligar uma lâmpada.
+module Before
+  class LightBulb
+    def turn_on = puts("Bulb is on")
   end
 
-  def turn_off
-    puts "Bulb is off"
-  end
-end
-
-class Switch
-  def initialize(bulb)
-    @bulb = bulb
-  end
-
-  def operate
-    @bulb.turn_on
+  class Switch
+    def initialize = @bulb = LightBulb.new
+    def operate = @bulb.turn_on
   end
 end
 
-# Depois de aplicar DIP
-class Switchable
-  def turn_on; end
-  def turn_off; end
-end
-
-class LightBulb < Switchable
-  def turn_on
-    puts "Bulb is on"
+# Depois de aplicar DIP: Switch depende do contrato (turn_on), e o aparelho o cumpre.
+module After
+  class LightBulb
+    def turn_on = puts("Bulb is on")
   end
 
-  def turn_off
-    puts "Bulb is off"
-  end
-end
-
-class Switch
-  def initialize(device)
-    @device = device
+  class Fan
+    def turn_on = puts("Fan is spinning")
   end
 
-  def operate
-    @device.turn_on
+  class Switch
+    def initialize(device) = @device = device
+    def operate = @device.turn_on
   end
 end
+
+Before::Switch.new.operate                   # Bulb is on
+After::Switch.new(After::LightBulb.new).operate # Bulb is on
+After::Switch.new(After::Fan.new).operate       # Fan is spinning

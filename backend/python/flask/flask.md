@@ -21,7 +21,7 @@ Flask não impõe estrutura fixa, permitindo organizar aplicações conforme nec
 
 ### 2.1 Requisitos
 
-* Python 3.7 ou superior.
+* Python 3.10 ou superior.
 * pip para instalar pacotes.
 * (Opcional) ambiente virtual (`venv` ou `virtualenv`).
 
@@ -31,7 +31,7 @@ Flask não impõe estrutura fixa, permitindo organizar aplicações conforme nec
 # Criar e ativar ambiente virtual
 python3 -m venv venv
 source venv/bin/activate     # macOS/Linux
-venv\\Scripts\\activate      # Windows
+venv\Scripts\activate        # Windows
 
 # Instalar Flask
 pip install flask
@@ -119,11 +119,12 @@ from flask import Flask
 from .config import Config
 from .extensions import db, migrate, login_manager
 
-def create_app():
+def create_app(config=None):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(Config)
     # Carregar configuração da instância (ex: chaves secretas)
     app.config.from_pyfile('config.py', silent=True)
+    app.config.update(config or {})  # usado nos testes
 
     # Inicializa extensões
     db.init_app(app)
@@ -145,7 +146,7 @@ def create_app():
 import os
 
 class Config:
-    SECRET_KEY = os.environ.get('SECRET_KEY', 'mysecretkey')
+    SECRET_KEY = os.environ['SECRET_KEY']  # sem valor padrão: melhor falhar ao iniciar
     SQLALCHEMY_DATABASE_URI = os.environ.get('DATABASE_URL', 'sqlite:///myapp.db')
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SESSION_COOKIE_HTTPONLY = True
@@ -205,7 +206,7 @@ auth_bp = Blueprint('auth', __name__)
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
 @auth_bp.route('/login', methods=['GET', 'POST'])
 def login():
@@ -213,7 +214,7 @@ def login():
         return redirect(url_for('main.index'))
     form = LoginForm()
     if form.validate_on_submit():
-        user = User.query.filter_by(email=form.email.data).first()
+        user = db.session.scalar(db.select(User).filter_by(email=form.email.data))
         if user and user.check_password(form.password.data):
             login_user(user, remember=form.remember_me.data)
             return redirect(url_for('main.index'))
@@ -254,7 +255,7 @@ class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(64), unique=True, nullable=False)
     email = db.Column(db.String(120), unique=True, nullable=False)
-    password_hash = db.Column(db.String(128), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)  # o hash scrypt passa de 128
     posts = db.relationship('Post', backref='author', lazy=True)
 
     def set_password(self, password):
@@ -275,7 +276,7 @@ class Post(db.Model):
 
 ```bash
 # No terminal
-env/bin/activate
+source venv/bin/activate
 pip install Flask-Migrate
 
 # Inicializar migrations
@@ -295,7 +296,7 @@ Arquivos de migração são armazenados em `migrations/`.
 ### 6.1 Instalação
 
 ```bash
-pip install flask-wtf
+pip install flask-wtf email-validator
 ```
 
 ### 6.2 Definindo Formulários (`app/forms.py`)
@@ -314,7 +315,7 @@ class LoginForm(FlaskForm):
 class RegisterForm(FlaskForm):
     username = StringField('Usuário', validators=[DataRequired(), Length(min=3, max=64)])
     email = StringField('Email', validators=[DataRequired(), Email()])
-    password = PasswordField('Senha', validators=[DataRequired(), Length(min=6)])
+    password = PasswordField('Senha', validators=[DataRequired(), Length(min=12)])
     password2 = PasswordField('Repita a senha', validators=[DataRequired(), EqualTo('password')])
     submit = SubmitField('Registrar')
 
@@ -327,7 +328,8 @@ class PostForm(FlaskForm):
 ### 6.3 Integrando Formulários nas Views
 
 ```python
-# Em app/routes/main.py\ nfrom flask import Blueprint, render_template, redirect, url_for, flash
+# Em app/routes/main.py
+from flask import Blueprint, render_template, redirect, url_for, flash
 from flask_login import login_required, current_user
 from ..forms import PostForm
 from ..extensions import db
@@ -438,7 +440,8 @@ app/
 {% extends 'base.html' %}
 {% block title %}Registrar{% endblock %}
 {% block content %}
-  <h2>Registrar</n  <form method="post">
+  <h2>Registrar</h2>
+  <form method="post">
     {{ form.hidden_tag() }}
     <p>{{ form.username.label }}<br>{{ form.username(size=32) }}</p>
     <p>{{ form.email.label }}<br>{{ form.email(size=32) }}</p>
@@ -528,7 +531,7 @@ pip install flask-restful
 
 ```python
 # app/routes/api.py
-from flask import Blueprint
+from flask import Blueprint, request
 from flask_restful import Resource, Api, fields, marshal_with
 from ..models import Post
 from ..extensions import db
@@ -547,13 +550,12 @@ post_fields = {
 class PostListResource(Resource):
     @marshal_with(post_fields)
     def get(self):
-        posts = Post.query.all()
+        posts = db.session.scalars(db.select(Post)).all()
         return posts
 
     @marshal_with(post_fields)
     def post(self):
-        # lógica para criar post a partir de dados JSON
-        data = api.payload
+        data = request.get_json()
         post = Post(title=data['title'], body=data['body'], user_id=data['user_id'])
         db.session.add(post)
         db.session.commit()
@@ -562,11 +564,11 @@ class PostListResource(Resource):
 class PostResource(Resource):
     @marshal_with(post_fields)
     def get(self, post_id):
-        post = Post.query.get_or_404(post_id)
+        post = db.get_or_404(Post, post_id)
         return post
 
     def delete(self, post_id):
-        post = Post.query.get_or_404(post_id)
+        post = db.get_or_404(Post, post_id)
         db.session.delete(post)
         db.session.commit()
         return '', 204
@@ -612,7 +614,7 @@ post_model = api.model('Post', {
 class PostList(Resource):
     @api.marshal_list_with(post_model)
     def get(self):
-        return Post.query.all()
+        return db.session.scalars(db.select(Post)).all()
 
     @api.expect(post_model)
     @api.marshal_with(post_model, code=201)
@@ -628,11 +630,11 @@ class PostList(Resource):
 class PostDetail(Resource):
     @api.marshal_with(post_model)
     def get(self, id):
-        return Post.query.get_or_404(id)
+        return db.get_or_404(Post, id)
 
     @api.response(204, 'Post excluído')
     def delete(self, id):
-        post = Post.query.get_or_404(id)
+        post = db.get_or_404(Post, id)
         db.session.delete(post)
         db.session.commit()
         return '', 204
@@ -678,15 +680,17 @@ testpaths = tests
 ```python
 # tests/test_app.py
 import pytest
-from app import create_app, db
+from app import create_app
+from app.extensions import db
 from app.models import User
 
 @pytest.fixture
-def app(ctx):
-    app = create_app()
-    app.config.update({
+def app():
+    # A configuração precisa chegar antes do db.init_app: faça create_app aceitá-la
+    app = create_app({
         'TESTING': True,
-        'SQLALCHEMY_DATABASE_URI': 'sqlite:///:memory:'
+        'WTF_CSRF_ENABLED': False,
+        'SQLALCHEMY_DATABASE_URI': 'sqlite:///:memory:',
     })
     with app.app_context():
         db.create_all()
@@ -706,8 +710,8 @@ def test_user_registration(client):
     response = client.post('/auth/register', data={
         'username': 'test',
         'email': 'test@example.com',
-        'password': 'password',
-        'password2': 'password'
+        'password': 'uma-senha-longa',
+        'password2': 'uma-senha-longa'
     }, follow_redirects=True)
     assert response.status_code == 200
     assert b'Conta criada com sucesso' in response.data
@@ -735,7 +739,7 @@ def test_user_registration(client):
    ```
 6. **Validação de entrada**: use WTForms e validações via Pydantic (com Flask-Pydantic).
 7. **Limitar tentativas de login**: use Flask-Limiter para prevenir brute force.
-8. **Sanitizar HTML**: se aceitar conteúdo do usuário, use biblioteca como Bleach.
+8. **Sanitizar HTML**: se aceitar conteúdo do usuário, use uma biblioteca como `nh3` (a Bleach não é mais mantida).
 
 ---
 
@@ -773,16 +777,16 @@ server {
 ### 12.3 Variáveis de Ambiente e Configurações de Produção
 
 * Use **dotenv** ou **python-decouple** para carregar variáveis de ambiente (`SECRET_KEY`, `DATABASE_URL`).
-* Configure `DEBUG=False` e defina `ALLOWED_HOSTS` via `app.config['SERVER_NAME']` ou similar.
+* Nunca use `debug=True` em produção: o depurador permite executar código pelo navegador. Restrinja os domínios com `TRUSTED_HOSTS` (Flask 3.1+).
 
 ### 12.4 Containers e Orquestração
 
 **Dockerfile** exemplo:
 
 ```dockerfile
-FROM python:3.9-slim
-ENV PYTHONDONTWRITEBYTECODE 1
-ENV PYTHONUNBUFFERED 1
+FROM python:3.13-slim
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
@@ -793,7 +797,6 @@ CMD ["gunicorn", "app:create_app()", "-w", "4", "-b", "0.0.0.0:8000"]
 **docker-compose.yml** exemplo:
 
 ```yaml
-version: '3'
 services:
   web:
     build: .
@@ -801,13 +804,13 @@ services:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/mydb
-      - SECRET_KEY=supersecret
+      - SECRET_KEY=${SECRET_KEY}
     depends_on:
       - db
     volumes:
       - .:/app
   db:
-    image: postgres:13
+    image: postgres:17
     environment:
       POSTGRES_USER: user
       POSTGRES_PASSWORD: pass
@@ -827,7 +830,7 @@ volumes:
 3. **Gzip e Minificação**: usar Flask-Compress e compactar estáticos.
 4. **CDN para estáticos**: reduzir latência e carga do servidor.
 5. **Limiter de Taxa**: integrar Flask-Limiter para evitar abuso de endpoints.
-6. **Monitoramento**: usar Prometheus e Grafana via Flask-Prometheus.
+6. **Monitoramento**: usar Prometheus e Grafana via `prometheus-flask-exporter`.
 
 ---
 
@@ -835,7 +838,7 @@ volumes:
 
 ### 14.1 Flask-RESTx ou Flask-Smorest
 
-**Flask-RESTx** (já mostrado) gera UI Swagger em `/swagger`.
+**Flask-RESTx** (já mostrado) gera a UI Swagger na raiz da API (mude com `doc="/docs"`).
 
 **Flask-Smorest** exemplo:
 
@@ -845,6 +848,7 @@ pip install flask-smorest
 
 ```python
 # app/routes/api.py
+from flask.views import MethodView
 from flask_smorest import Api, Blueprint
 from ..models import Post
 from ..schemas import PostSchema
@@ -858,7 +862,7 @@ blp = Blueprint('posts', 'posts', url_prefix='/api/posts', description='Operaç�
 class PostList(MethodView):
     @blp.response(200, PostSchema(many=True))
     def get(self):
-        return Post.query.all()
+        return db.session.scalars(db.select(Post)).all()
 
     @blp.arguments(PostSchema)
     @blp.response(201, PostSchema)
@@ -884,16 +888,151 @@ api.register_blueprint(posts_blp)
 1. **Configuração por Ambiente**: use arquivos de configuração separados (`Config`, `DevelopmentConfig`, `ProductionConfig`).
 2. **Separar Lógica de Negócio**: manter views enxutas, mover lógica para serviços ou classes dedicadas.
 3. **Gerenciamento de Dependências**: use `requirements.txt` ou `Pipfile`/`poetry.lock`.
-4. **Evitar Código Bloqueante**: para trabalhos longos, use Celery ou threads.
+4. **Trabalho longo** vai para uma fila (Celery, RQ), não para uma thread da requisição.
 5. **Validação e Sanitização de Dados**: use marshmallow ou WTForms para proteger contra injeção.
 6. **Migrations Consistentes**: sempre usar Flask-Migrate para versionar esquema do banco.
 7. **Versão da API**: inclua prefixos de versão nos endpoints (`/api/v1`).
 8. **Monitoramento e Logs Estruturados**: configure logging JSON e capture métricas.
 9. **Testes Abrangentes**: cubra rotas, modelos e edge cases com pytest.
-10. **Revisões de Código**: adote padrões de lint (flake8) e formatação (black).
+10. **Revisões de Código**: lint e formatação com `ruff`.
 
 ---
 
 ## 16. Conclusão
 
 O Flask é ideal para quem precisa de flexibilidade e controle total sobre cada componente de sua aplicação web. Com vasta ecossistema de extensões e comunidade ativa, é possível escalar desde pequenos protótipos até aplicações complexas de produção. Este guia cobriu desde a configuração inicial até práticas avançadas, oferecendo base sólida para desenvolver aplicações robustas e bem estruturadas usando Flask.
+
+---
+
+> **Cuidado no exemplo da API**: aceitar `user_id` do corpo da requisição deixa qualquer um publicar em nome de outro, e `DELETE` sem login deixa qualquer um apagar. Pegue o usuário da sessão ou do token, como abaixo.
+
+## Exemplo completo em um arquivo
+
+API com validação, dono do recurso, erros em JSON e teste:
+
+```python
+# app.py
+from flask import Flask, abort, g, jsonify, request
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from werkzeug.exceptions import HTTPException
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+db = SQLAlchemy(model_class=Base)
+
+
+class Nota(db.Model):
+    id: Mapped[int] = mapped_column(primary_key=True)
+    dono: Mapped[str] = mapped_column(index=True)
+    texto: Mapped[str]
+
+
+def create_app(config=None):
+    app = Flask(__name__)
+    app.config.update({'SQLALCHEMY_DATABASE_URI': 'sqlite:///notas.db',
+                       'MAX_CONTENT_LENGTH': 64 * 1024}, **(config or {}))
+    db.init_app(app)
+
+    @app.before_request
+    def autenticar():
+        # Só para estudo: troque por sessão (Flask-Login) ou token verificado
+        g.usuario = request.headers.get('X-Usuario') or abort(401)
+
+    @app.errorhandler(HTTPException)
+    def erro(e):
+        return jsonify(erro=e.name), e.code
+
+    @app.post('/notas')
+    def criar():
+        texto = request.get_json().get('texto')
+        if not isinstance(texto, str) or not texto.strip():
+            abort(422)
+        nota = Nota(dono=g.usuario, texto=texto.strip())
+        db.session.add(nota)
+        db.session.commit()
+        return jsonify(id=nota.id, texto=nota.texto), 201
+
+    @app.delete('/notas/<int:id_>')
+    def apagar(id_):
+        nota = db.session.scalar(db.select(Nota).filter_by(id=id_, dono=g.usuario))
+        if nota is None:
+            abort(404)
+        db.session.delete(nota)
+        db.session.commit()
+        return '', 204
+
+    return app
+```
+
+```python
+# test_app.py
+import pytest
+
+from app import create_app, db
+
+
+@pytest.fixture
+def client():
+    app = create_app({'TESTING': True, 'SQLALCHEMY_DATABASE_URI': 'sqlite:///:memory:'})
+    with app.app_context():
+        db.create_all()
+        yield app.test_client()
+
+
+def test_so_o_dono_apaga(client):
+    ana, bia = {'X-Usuario': 'ana'}, {'X-Usuario': 'bia'}
+    nota = client.post('/notas', json={'texto': 'oi'}, headers=ana)
+    assert nota.status_code == 201
+    url = f"/notas/{nota.json['id']}"
+    assert client.delete(url, headers=bia).status_code == 404
+    assert client.delete(url, headers=ana).status_code == 204
+
+
+def test_erros_em_json(client):
+    assert client.post('/notas', json={'texto': 'oi'}).status_code == 401
+    r = client.post('/notas', json={'texto': ' '}, headers={'X-Usuario': 'ana'})
+    assert (r.status_code, r.is_json) == (422, True)
+```
+
+## Contextos: de onde vêm `request` e `g`
+
+`request`, `session`, `g` e `current_app` parecem globais, mas apontam para a requisição **desta** thread. Fora de uma requisição, dão `RuntimeError: Working outside of application context`. Em scripts, abra um: `with app.app_context(): ...`.
+
+## Atrás de um proxy
+
+Com NGINX na frente, `request.remote_addr` mostra o IP do proxy, e `url_for` gera `http://`:
+
+```python
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)  # quantos proxies há de fato
+```
+
+Não ligue isso sem um proxy: qualquer cliente poderia falsificar o próprio IP.
+
+## Flask, FastAPI ou Django?
+
+| | Flask | FastAPI | Django |
+| --- | --- | --- | --- |
+| Melhor para | Apps pequenos, liberdade | APIs com tipos | Produto completo com admin |
+| ORM, login, admin | Extensões | Por sua conta | Inclusos |
+| Validação e OpenAPI | Extensões | Inclusos | Com DRF |
+
+## Armadilhas
+
+- **Importação circular**: `app.py` importa rotas, que importam `app`. O padrão `create_app` resolve.
+- **Guardar segredo na `session`**: o cookie é **assinado**, não cifrado. A pessoa consegue ler.
+- **`render_template_string` com texto do usuário**: permite executar código no servidor (SSTI).
+- **`send_file` com caminho vindo da URL**: use `send_from_directory`.
+
+## Referências
+
+- [Flask: documentação](https://flask.palletsprojects.com/)
+- [Flask: segurança](https://flask.palletsprojects.com/en/stable/web-security/)
+- [Flask-SQLAlchemy](https://flask-sqlalchemy.readthedocs.io/)
+- [Miguel Grinberg: Flask Mega-Tutorial](https://blog.miguelgrinberg.com/post/the-flask-mega-tutorial-part-i-hello-world)
+- Veja também: [FastAPI](../fast-api/fastapi.md), [Django](../django/django.md)

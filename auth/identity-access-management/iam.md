@@ -94,7 +94,7 @@ Este guia apresenta, de nível avançado, todos os aspectos de **Identity and Ac
 ## 7. Provisionamento e Deprovisionamento
 
 * **SCIM**: protocolo REST/Schemas JSON para CRUD de identidades.
-* **Branching Workflows**: onboarding/offboarding via automação (API call, workflows no IdP).
+* **Fluxos de entrada, mudança e saída**: onboarding/offboarding via automação (API call, workflows no IdP).
 * **Reconciliation**: rotina periódica para alinhar identidade fonte e destinos (SaaS apps).
 
 ---
@@ -114,15 +114,15 @@ Este guia apresenta, de nível avançado, todos os aspectos de **Identity and Ac
 * Open source, suporta OIDC, SAML, Kerberos.
 * Componentes: Realm, Client, User Federation, Identity Brokering.
 
-### 9.2 Azure AD
+### 9.2 Microsoft Entra ID (antigo Azure AD)
 
-* PaaS Microsoft, integra com Office365, apps custom.
+* Serviço de identidade da Microsoft; integra com Microsoft 365 e apps próprios.
 * Suporta SAML, OIDC, SCIM, MFA, Conditional Access.
 
 ### 9.3 Okta / Auth0
 
 * SaaS IAM com UI de configuração.
-* APIs para integração, pulsos de eventos.
+* APIs de gestão e webhooks de eventos.
 
 ---
 
@@ -132,7 +132,7 @@ Este guia apresenta, de nível avançado, todos os aspectos de **Identity and Ac
 
   * Java: Spring Security SAML/OAuth.
   * .NET: Microsoft.Identity.Web, Sustainsys.Saml2.
-  * Node.js: passport-saml, oidc-client.
+  * Node.js: @node-saml/passport-saml, openid-client.
 * **Middleware**: intercepta requests, valida tokens/assertions.
 * **Token Translation**: converter SAML → JWT para APIs.
 
@@ -171,3 +171,54 @@ Este guia apresenta, de nível avançado, todos os aspectos de **Identity and Ac
 ## 14. Conclusão
 
 IAM é a base da segurança cibernética moderna. Ao implementar autenticação federada, autorização granular, MFA e práticas de governança, organizações fortalecem postura de segurança e melhoram experiência dos usuários.
+
+---
+
+## Exemplo executável: como uma policy no estilo AWS é avaliada
+
+```python run
+from fnmatch import fnmatchcase
+
+policies = [
+    {'Effect': 'Allow', 'Action': ['s3:Get*', 's3:PutObject'], 'Resource': 'loja/*'},
+    {'Effect': 'Deny',  'Action': ['s3:*'],                    'Resource': 'loja/segredos/*'},
+]
+
+def avaliar(acao, recurso):
+    efeitos = [p['Effect'] for p in policies
+               if any(fnmatchcase(acao, a) for a in p['Action'])
+               and fnmatchcase(recurso, p['Resource'])]
+    if 'Deny' in efeitos:
+        return 'negado (deny explícito)'
+    return 'permitido' if 'Allow' in efeitos else 'negado (implícito)'
+
+print(avaliar('s3:GetObject', 'loja/foto.png'))         # => permitido
+print(avaliar('s3:DeleteObject', 'loja/foto.png'))      # => negado (implícito)
+print(avaliar('s3:GetObject', 'loja/segredos/chave'))   # => negado (deny explícito)
+```
+
+O modelo real tem mais camadas (SCPs, limites de permissão, policies do recurso), mas a regra central é esta: tudo começa negado, um `Allow` abre, um `Deny` explícito fecha de vez.
+
+## Ciclo de vida: entrada, mudança e saída
+
+| Momento | O que automatizar | O que dá errado sem isso |
+| --- | --- | --- |
+| Entrada | Conta e papéis básicos criados a partir do RH | Pessoa espera dias ou recebe acesso "igual ao do fulano" |
+| Mudança de área | **Remover** os papéis antigos, não só somar | Privilégio acumulado |
+| Saída | Bloqueio imediato, sessões e chaves revogadas | Conta órfã ativa |
+
+## Armadilhas
+
+- **Chave de acesso de longa duração** em código ou CI. Prefira credenciais temporárias: roles, federação OIDC do GitHub Actions com a nuvem.
+- **`"Action": "*"` "só para testar"** que nunca é removido.
+- **MFA por SMS** para contas críticas: sujeito a troca de chip e phishing. Passkeys e chaves FIDO2 resistem a phishing.
+- **Contas de serviço esquecidas**: precisam de dono, validade e revisão, como as de pessoas.
+- **Troca de senha obrigatória a cada 90 dias**: o NIST SP 800-63B desaconselha a troca periódica sem indício de vazamento; ela leva a senhas mais fracas.
+
+## Referências
+
+- [NIST SP 800-63: Digital Identity Guidelines](https://pages.nist.gov/800-63-4/)
+- [NIST SP 800-207: Zero Trust Architecture](https://csrc.nist.gov/pubs/sp/800/207/final)
+- [AWS IAM: lógica de avaliação de policies](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html)
+- [RFC 7644: SCIM Protocol](https://www.rfc-editor.org/rfc/rfc7644)
+- Veja também: [ACL](../access-control-lists/acl.md), [SSO](../sso/sso.md), [OAuth 2.0](../oauth2/oauth2.md)

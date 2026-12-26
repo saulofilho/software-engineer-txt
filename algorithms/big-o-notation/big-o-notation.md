@@ -1,30 +1,72 @@
-Big O Notation 101: The Secret to Writing Efficient Algorithms 
- 
-From simple array operations to complex sorting algorithms, understanding the Big O Notation is critical for building high-performance software solutions. 
- 
-1 - O(1) 
-This is the constant time notation. The runtime remains steady regardless of input size. For example, accessing an element in an array by index and inserting/deleting an element in a hash table. 
- 
-2 - O(n) 
-Linear time notation. The runtime grows in direct proportion to the input size. For example, finding the max or min element in an unsorted array. 
- 
-3 - O(log n) 
-Logarithmic time notation. The runtime increases slowly as the input grows. For example, a binary search on a sorted array and operations on balanced binary search trees. 
- 
-4 - O(n^2) 
-Quadratic time notation. The runtime grows exponentially with input size. For example, simple sorting algorithms like bubble sort, insertion sort, and selection sort. 
- 
-5 - O(n^3) 
-Cubic time notation. The runtime escalates rapidly as the input size increases. For example, multiplying two dense matrices using the naive algorithm. 
- 
-6 - O(n logn) 
-Linearithmic time notation. This is a blend of linear and logarithmic growth. For example, efficient sorting algorithms like merge sort, quick sort, and heap sort 
- 
-7 - O(2^n) 
-Exponential time notation. The runtime doubles with each new input element. For example, recursive algorithms solve problems by dividing them into multiple subproblems. 
- 
-8 - O(n!) 
-Factorial time notation. Runtime skyrockets with input size. For example, permutation-generation problems. 
- 
-9 - O(sqrt(n)) 
-Square root time notation. Runtime increases relative to the input’s square root. For example, searching within a range such as the Sieve of Eratosthenes for finding all primes up to n. 
+# Big O em 5 minutos
+
+Big O descreve **como o custo cresce** quando a entrada cresce. Não diz quantos segundos demora: diz o que acontece quando os dados dobram. Versão curta; a formal está em [Guia Completo de Notação Big O](big-o.md).
+
+![Curvas de complexidade](_assets/big-o-complexity.jpg)
+
+| Notação | Nome | Se n dobra | Exemplo |
+| --- | --- | --- | --- |
+| O(1) | constante | não muda | ler `a[i]`, buscar em hash |
+| O(log n) | logarítmica | +1 passo | busca binária |
+| O(√n) | raiz | × 1,4 | testar se n é primo por divisão |
+| O(n) | linear | × 2 | maior valor de uma lista |
+| O(n log n) | linearítmica | pouco mais que × 2 | merge sort |
+| O(n²) | quadrática | × 4 | comparar todos os pares |
+| O(n³) | cúbica | × 8 | multiplicar matrizes do jeito ingênuo |
+| O(2ⁿ) | exponencial | eleva ao quadrado | todos os subconjuntos |
+| O(n!) | fatorial | explode | todas as permutações |
+
+Duas confusões comuns:
+
+- **O(n²) não é "exponencial"**, é polinomial. Exponencial é quando n está no expoente.
+- **O Crivo de Eratóstenes não é O(√n)**: é O(n log log n). O que vai até √n é o laço externo.
+
+## As três regras
+
+1. **Corte constantes:** O(2n + 5) é O(n).
+2. **Fique com o maior termo:** O(n² + n) é O(n²).
+3. **Entradas diferentes, letras diferentes:** percorrer duas listas é O(a + b), não O(n).
+
+## Exemplo: o mesmo problema em dois custos
+
+```ruby run
+# O(n²): compara todos os pares
+def repetido_lento(lista)
+  passos = 0
+  lista.each_with_index do |a, i|
+    lista[(i + 1)..].each do |b|
+      passos += 1
+      return [true, passos] if a == b
+    end
+  end
+  [false, passos]
+end
+
+# O(n): lembra o que já viu. Troca memória por tempo.
+def repetido_rapido(lista)
+  vistos = {}
+  passos = 0
+  lista.each do |x|
+    passos += 1
+    return [true, passos] if vistos[x]
+
+    vistos[x] = true
+  end
+  [false, passos]
+end
+
+lista = (1..1000).to_a
+p repetido_lento(lista)  # => [false, 499500]
+p repetido_rapido(lista) # => [false, 1000]
+```
+
+## Cuidado ao aplicar
+
+- Big O ignora constantes, e o usuário não. Para n pequeno, o "pior" algoritmo pode ganhar.
+- Custos escondidos: `include?` em array, `+=` de string e `list.pop(0)` são O(n) dentro do seu laço.
+- Meça antes de otimizar.
+
+## Referências
+
+- [Big-O Cheat Sheet](https://www.bigocheatsheet.com/)
+- [Tabela de complexidades deste repositório](../time-complexity.md)

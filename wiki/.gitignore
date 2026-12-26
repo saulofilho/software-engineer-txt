@@ -10,3 +10,6 @@ dist/
 # Editor
 .vscode/*
 !.vscode/extensions.json
+
+# Gerado por npm run ingest
+src/generated/notes.json

@@ -8,7 +8,7 @@ Este guia aborda arquiteturas de filas e mensageria, detalhando conceitos, funci
 
 Filas e sistemas de mensageria permitem desacoplar produtores de mensagens de consumidores, suportando processamento assíncrono, balanceamento de carga e alta disponibilidade.
 
-* **Filas (Queues)**: armazenam mensagens em ordem FIFO (first-in, first-out).
+* **Filas (Queues)**: entregam em ordem FIFO. Com vários consumidores ou retentativas, a ordem de **término** não é garantida.
 * **Tópicos / Streams**: múltiplos consumidores podem ler a mesma mensagem.
 * **Broker**: componente central que gerencia troca de mensagens.
 
@@ -42,7 +42,7 @@ Filas e sistemas de mensageria permitem desacoplar produtores de mensagens de co
 
 * **At most once**: possivelmente perde mensagens.
 * **At least once**: pode duplicar; o consumidor deve ser idempotente.
-* **Exactly once** (com Kafka Streams ou idempotência do producer).
+* **Exactly once**: só de Kafka para Kafka, com transações. A idempotência do producer sozinha evita apenas duplicatas de reenvio.
 
 ### 3.3 Exemplo Java (Producer/Consumer)
 
@@ -130,7 +130,8 @@ channel.start_consuming()
 
 * **Dead-Letter Exchanges**: reentrega em filas de erro.
 * **TTL**: expiração de mensagens e filas.
-* **Confirmações de Publisher** e **Confirms**: garante persistência.
+* **Publisher confirms**: o broker avisa que recebeu a mensagem.
+* **Quorum queues**: filas replicadas; as antigas filas espelhadas saíram no RabbitMQ 4.0.
 
 ---
 
@@ -140,7 +141,7 @@ Sidekiq é um framework Ruby para processamento de jobs em background, usando Re
 
 ### 5.1 Conceitos
 
-* **Worker**: classe Ruby que define o job.
+* **Job**: classe Ruby que define o trabalho (antes chamada de Worker).
 * **Queue**: nome dado ao conjunto de jobs.
 * **Client**: enfileira jobs.
 * **Processo Sidekiq**: consome e executa jobs.
@@ -153,7 +154,7 @@ gem 'sidekiq'
 
 # worker.rb
 class EmailWorker
-  include Sidekiq::Worker
+  include Sidekiq::Job # nome atual; Sidekiq::Worker é o antigo
   sidekiq_options queue: 'emails', retry: 5
 
   def perform(user_id, subject)
@@ -171,9 +172,11 @@ EmailWorker.perform_async(42, 'Bem-vindo!')
 ```yaml
 # config/sidekiq.yml
 :queues:
-  - [emails, 3]
+  - [emails, 3]   # peso: sorteada 3 vezes mais que default
   - [default, 1]
+```
 
+```yaml
 # Procfile (Heroku)
 worker: bundle exec sidekiq -C config/sidekiq.yml
 ```
@@ -219,3 +222,86 @@ worker: bundle exec sidekiq -C config/sidekiq.yml
 ## 9. Conclusão
 
 Filas e sistemas de mensageria são cruciais para arquiteturas escaláveis e resilientes. Escolha a tecnologia adequada ao seu cenário: Kafka para alto throughput e retenção longa, RabbitMQ para flexibilidade de roteamento e Sidekiq para jobs em background em aplicações Ruby.
+
+---
+
+## Exemplo executável: retentativa com espera crescente e DLQ
+
+```ruby run
+Mensagem = Struct.new(:id, :falhas_restantes, :tentativas)
+
+def processar(fila, max: 3)
+  prontas, mortas, esperas = [], [], []
+  until fila.empty?
+    msg = fila.shift
+    msg.tentativas += 1
+    if msg.falhas_restantes.zero?
+      prontas << msg.id
+    elsif msg.tentativas >= max
+      mortas << msg.id
+    else
+      msg.falhas_restantes -= 1
+      esperas << 2**msg.tentativas # segundos até tentar de novo
+      fila.push(msg)
+    end
+  end
+  [prontas, mortas, esperas]
+end
+
+fila = [Mensagem.new("a", 0, 0), Mensagem.new("b", 1, 0), Mensagem.new("c", 99, 0)]
+prontas, mortas, esperas = processar(fila)
+puts prontas.inspect # => ["a", "b"]
+puts mortas.inspect  # => ["c"]
+puts esperas.inspect # => [2, 2, 4]
+```
+
+Some um valor aleatório à espera, para que mil mensagens que falharam juntas não voltem juntas.
+
+## Job bem escrito no Sidekiq
+
+```ruby
+class CobrarPedidoJob
+  include Sidekiq::Job
+  sidekiq_options queue: "pagamentos", retry: 5
+
+  # Passe o ID, não o objeto: os argumentos viram JSON,
+  # e o registro pode ter mudado até o job rodar
+  def perform(pedido_id)
+    pedido = Pedido.find_by(id: pedido_id)
+    return if pedido.nil? || pedido.pago? # idempotente
+
+    Gateway.cobrar(pedido, chave_idempotencia: "pedido-#{pedido.id}")
+    pedido.update!(status: "pago")
+  end
+end
+```
+
+Enfileire **depois** do commit (`after_commit`). Antes dele, o job pode rodar e não encontrar o registro.
+
+## Quanto trabalhador eu preciso?
+
+Pela lei de Little: `trabalhadores ≈ mensagens por segundo × segundos por mensagem`.
+
+```python run
+import math
+def trabalhadores(por_segundo, duracao, folga=0.7):
+    return math.ceil(por_segundo * duracao / folga)
+
+print(trabalhadores(50, 0.2))  # => 15
+```
+
+A folga de 70% absorve picos. Perto de 100% de uso, a fila cresce sem parar.
+
+## O que monitorar
+
+- **Idade da mensagem mais antiga**: diz há quanto tempo alguém espera. Melhor alerta que o tamanho da fila.
+- Tamanho da DLQ (o esperado é zero).
+- Taxa de chegada contra taxa de saída.
+
+## Referências
+
+- [Sidekiq: boas práticas](https://github.com/sidekiq/sidekiq/wiki/Best-Practices)
+- [RabbitMQ: Quorum Queues](https://www.rabbitmq.com/docs/quorum-queues)
+- [Apache Kafka: documentação](https://kafka.apache.org/documentation/)
+- [AWS: exponential backoff and jitter](https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/)
+- Veja também: [Kafka](kafka/kafka.md), [Mensageria](../architectural-patterns/queue-fila-mensageria/queue-fila-mensageria.md)

@@ -308,7 +308,7 @@ class UnionFind
   end
 
   def find(x)
-    @parent[x] = find(@parent[x]) while @parent[x] != x
+    @parent[x] = find(@parent[x]) if @parent[x] != x # compressão de caminho
     @parent[x]
   end
 

@@ -60,7 +60,7 @@ Este guia aborda de forma abrangente os conceitos, padrões, ferramentas e prát
 | ----------------- | ------------------------------------------------------------------------------------------------ |
 | **At Most Once**  | Mensagem pode ser perdida; não é duplicada.                                                      |
 | **At Least Once** | Garante entrega ao menos uma vez; pode haver duplicação.                                         |
-| **Exactly Once**  | Mensagem entregue exatamente uma vez, sem duplicação ou perda; requer idempotência e transações. |
+| **Exactly Once**  | O **efeito** acontece uma vez. A entrega pode repetir; idempotência ou transação escondem isso.  |
 
 **Considerações**: Implementar Exactly Once é mais caro; muitas vezes usa-se At Least Once com lógica idempotente no Consumer.
 
@@ -82,7 +82,7 @@ Este guia aborda de forma abrangente os conceitos, padrões, ferramentas e prát
 
 * **Direct Exchange (RabbitMQ)**: roteia com base em routing key exata.
 * **Fanout Exchange (RabbitMQ)**: replica mensagem para todas filas ligadas sem considerar chave.
-* **Cloud Pub/Sub**: tópicos implícitos; todos subscribers recebem mensagens.
+* **Cloud Pub/Sub**: cada assinatura do tópico recebe uma cópia de cada mensagem.
 
 ---
 
@@ -129,6 +129,8 @@ connection.close()
 #### Consumer (Python com pika)
 
 ```python
+import time
+
 import pika
 
 connection = pika.BlockingConnection(pika.ConnectionParameters('localhost'))
@@ -151,7 +153,7 @@ channel.start_consuming()
 
 **Observações**:
 
-* `durable=True` e `delivery_mode=2` garantem persistência.
+* `durable=True` e `delivery_mode=2` pedem gravação em disco. Para ter certeza de que o broker recebeu, ligue também os *publisher confirms* (`channel.confirm_delivery()`).
 * `basic_qos(prefetch_count=1)` impede que RabbitMQ envie múltiplas mensagens não confirmadas ao mesmo Consumer.
 
 ---
@@ -251,3 +253,70 @@ try {
 ## 10. Conclusão
 
 Sistemas de mensageria são fundamentais para arquiteturas distribuídas modernas, habilitando comunicação assíncrona, escalabilidade e resiliência. A escolha da ferramenta adequada e a configuração correta de padrões de entrega e roteamento garantem sistemas robustos e eficientes.
+
+---
+
+## Exemplo executável: por que o consumidor precisa ser idempotente
+
+O consumidor processa e cai **antes** de confirmar. O broker entrega de novo:
+
+```python run
+from collections import deque
+
+def rodar(idempotente):
+    fila = deque([{'id': 'm1', 'valor': 100}])
+    saldo, vistos, quedas = 0, set(), 1
+    while fila:
+        msg = fila[0]
+        if not (idempotente and msg['id'] in vistos):
+            saldo += msg['valor']
+            vistos.add(msg['id'])
+        if quedas:          # caiu antes do ack: a mensagem continua na fila
+            quedas -= 1
+            continue
+        fila.popleft()      # ack
+    return saldo
+
+print(rodar(idempotente=False))  # => 200
+print(rodar(idempotente=True))   # => 100
+```
+
+Na vida real, "guardar o ID" e "aplicar o efeito" precisam estar na **mesma transação** do banco. Uma tabela `mensagens_processadas(id PRIMARY KEY)` resolve.
+
+## Transactional outbox: gravar e publicar sem perder
+
+Gravar no banco e publicar no broker são duas operações. Se o processo cai entre elas, o pedido existe e ninguém ficou sabendo.
+
+```sql
+BEGIN;
+INSERT INTO pedidos (id, total) VALUES (42, 100);
+INSERT INTO outbox (id, topico, payload)
+VALUES (gen_random_uuid(), 'pedido.criado', '{"pedido_id": 42}');
+COMMIT;
+-- Outro processo lê a outbox, publica e marca como enviado.
+-- Se cair no meio, publica de novo: por isso o consumidor é idempotente.
+```
+
+## Retentativa e mensagem venenosa
+
+| Erro | O que fazer |
+| --- | --- |
+| Passageiro (timeout, 503) | Tentar de novo, com espera crescente e um pouco de sorteio (*jitter*) |
+| Permanente (JSON inválido, regra violada) | Direto para a DLQ; repetir não adianta |
+| Esgotou as tentativas | DLQ, com alerta e um jeito de reprocessar |
+
+DLQ sem alerta é só um lugar onde as mensagens somem.
+
+## Preciso mesmo de uma fila?
+
+- O usuário espera a resposta? Uma chamada síncrona é mais simples.
+- Já existe PostgreSQL e o volume é moderado? Uma tabela de jobs com `SKIP LOCKED` evita mais um servidor. Veja [PostgreSQL](../../database/postgres/postgres.md).
+- Vários sistemas precisam do mesmo evento, ou é preciso reler o passado? Aí um log como o [Kafka](apache-kafka.md) compensa.
+
+## Referências
+
+- [RabbitMQ: tutoriais](https://www.rabbitmq.com/tutorials)
+- [RabbitMQ: confirmações](https://www.rabbitmq.com/docs/confirms)
+- [Enterprise Integration Patterns](https://www.enterpriseintegrationpatterns.com/patterns/messaging/)
+- [Padrão Transactional Outbox](https://microservices.io/patterns/data/transactional-outbox.html)
+- Veja também: [Pub/Sub](pub-sub-publisher-subscribe/pub-sub-publisher-subscribe.md), [Filas na prática](../../queues/queues.md)

@@ -64,7 +64,7 @@ Implementar Exactly Once requer mecanismos de idempotência no subscriber ou tra
 
 ### 4.2 Filtragem por Conteúdo
 
-* Broker analisa conteúdo da mensagem e aplica regras de roteamento (ex.: CEP no Apache Pulsar).
+* Broker analisa conteúdo da mensagem e aplica regras de roteamento (ex.: filtros de assinatura do Amazon SNS e do Google Pub/Sub).
 * Útil para cenários dinâmicos onde tópicos fixos não são suficientes.
 
 ### 4.3 Fanout / Broadcast
@@ -75,7 +75,7 @@ Implementar Exactly Once requer mecanismos de idempotência no subscriber ou tra
 ### 4.4 Partitionamento de Tópicos
 
 * Tópicos particionados em múltiplas sub-áreas para paralelismo.
-* Cada partição pode ter um líder e replique para alta disponibilidade.
+* Cada partição pode ter um líder e réplicas para alta disponibilidade.
 
 ---
 
@@ -143,18 +143,24 @@ while (true) {
 ### 7.1 Publisher
 
 ```js
-const redis = require('redis');
-const publisher = redis.createClient();
-publisher.publish('canal1', 'Olá subscribers!');
+import { createClient } from 'redis'; // npm install redis
+
+const publisher = createClient();
+await publisher.connect();
+const receberam = await publisher.publish('canal1', 'Olá subscribers!');
+console.log(receberam); // quantos assinantes estavam conectados
+await publisher.quit();
 ```
 
 ### 7.2 Subscriber
 
 ```js
-const redis = require('redis');
-const subscriber = redis.createClient();
-subscriber.subscribe('canal1');
-subscriber.on('message', (channel, message) => {
+import { createClient } from 'redis';
+
+const subscriber = createClient();
+subscriber.on('error', console.error);
+await subscriber.connect();
+await subscriber.subscribe('canal1', (message, channel) => {
   console.log(`Recebido no ${channel}: ${message}`);
 });
 ```
@@ -200,7 +206,7 @@ subscriber.on('message', (channel, message) => {
 ## 11. Escalabilidade e Alta Disponibilidade
 
 * **Clustering**: múltiplos brokers que replicam partições/tópicos.
-* **Partições**: permitem paralelismo; cada partição servida por múltiplos consumers em um grupo.
+* **Partições**: permitem paralelismo; dentro de um grupo, cada partição é lida por um único consumer; um consumer pode ler várias.
 * **Replicação**: número de réplicas configura redundância e tolerância a falhas.
 * **Rebalanceamento**: ao adicionar ou remover consumidores, cargas de partição são redistribuídas.
 
@@ -236,3 +242,83 @@ subscriber.on('message', (channel, message) => {
 ## 15. Conclusão
 
 O padrão Pub/Sub é essencial para arquiteturas baseadas em eventos e sistemas escaláveis. Compreender modelos de entrega, QoS, arquiteturas de broker e práticas de segurança e monitoramento garante implementações robustas e eficientes.
+
+---
+
+## Exemplo executável: tópico com assinaturas
+
+Cada **assinatura** recebe uma cópia; dentro de uma assinatura, os consumidores **dividem** o trabalho:
+
+```python run
+from collections import defaultdict, deque
+
+class Topico:
+    def __init__(self):
+        self.assinaturas = {}
+
+    def assinar(self, nome, filtro=lambda m: True):
+        self.assinaturas[nome] = (filtro, deque())
+
+    def publicar(self, msg):
+        for filtro, fila in self.assinaturas.values():
+            if filtro(msg):
+                fila.append(msg)
+
+    def consumir(self, nome, trabalhadores):
+        fila, feito = self.assinaturas[nome][1], defaultdict(list)
+        while fila:
+            for t in trabalhadores:
+                if fila:
+                    feito[t].append(fila.popleft()['id'])
+        return dict(feito)
+
+pedidos = Topico()
+pedidos.publicar({'id': 0, 'total': 10})        # ninguém assinou ainda: perdida
+pedidos.assinar('email')
+pedidos.assinar('fraude', filtro=lambda m: m['total'] > 1000)
+for i, total in enumerate([50, 5000, 80], start=1):
+    pedidos.publicar({'id': i, 'total': total})
+
+print(pedidos.consumir('email', ['w1', 'w2']))  # => {'w1': [1, 3], 'w2': [2]}
+print(pedidos.consumir('fraude', ['w1']))       # => {'w1': [2]}
+```
+
+## Evento, comando ou mensagem?
+
+| | Evento | Comando |
+| --- | --- | --- |
+| Nome | Passado: `PedidoCriado` | Imperativo: `EnviarEmail` |
+| Quem define o formato | Quem publica | Quem recebe |
+| Destinatários | Zero ou muitos | Um |
+| Combina com | Pub/Sub | Fila |
+
+## O que pôr no evento
+
+```json
+{
+  "id": "0198f7c2-6a6e-7c3b-9a55-0d6b1c1f2e10",
+  "type": "pedido.criado",
+  "version": 1,
+  "occurred_at": "2026-12-26T14:03:00Z",
+  "data": { "pedido_id": 42, "total_centavos": 12990 }
+}
+```
+
+- `id` para descartar repetidos, `version` para evoluir, `occurred_at` porque a chegada pode atrasar.
+- **Só o ID** obriga o consumidor a consultar de volta. **Dados completos** evitam a consulta, mas espalham cópias (cuidado com dado pessoal).
+- O padrão aberto [CloudEvents](https://cloudevents.io/) define esses campos.
+
+## Armadilhas
+
+- **Assinar depois de publicar**: na maioria dos sistemas o assinante novo não vê o passado. Kafka e Pulsar permitem reler.
+- **Esperar ordem global**: em geral só há ordem por chave ou partição.
+- **Mudar o formato sem versão**: quem publica não sabe quem quebra. Só acrescente campos opcionais; para o resto, crie outra versão.
+- **Cadeia de eventos invisível**: A dispara B, que dispara C. Propague um `correlation_id` para conseguir rastrear.
+
+## Referências
+
+- [Google Cloud Pub/Sub: visão geral](https://cloud.google.com/pubsub/docs/overview)
+- [Redis: Pub/Sub](https://redis.io/docs/latest/develop/pubsub/)
+- [Amazon SNS: filtros de assinatura](https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering.html)
+- [Martin Fowler: What do you mean by "Event-Driven"?](https://martinfowler.com/articles/201701-event-driven.html)
+- Veja também: [Mensageria](../queue-fila-mensageria.md), [Kafka](../apache-kafka.md)

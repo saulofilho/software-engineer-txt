@@ -1,288 +1,157 @@
----
+# Joins em SQL e no ActiveRecord
 
-No **PostgreSQL** (e em bancos relacionais em geral), os diferentes tipos de **JOINs** determinam como as tabelas são combinadas e quais registros são retornados. Aqui estão todas as diferenças:
+Um **join** combina linhas de duas tabelas a partir de uma condição. O tipo do join decide o que acontece com as linhas que **não** encontram par.
 
-### 🔹 **INNER JOIN**
-
-- Retorna apenas os registros que possuem correspondência em **ambas as tabelas**.
-- Se não houver correspondência, a linha é descartada.
-
-📌 **Exemplo:**
-
-```sql
-SELECT users.id, users.name, orders.id AS order_id
-FROM users
-INNER JOIN orders ON users.id = orders.user_id;
-
-```
-
-✅ **Somente usuários que têm pedidos aparecem no resultado.**
-
----
-
-### 🔹 **LEFT JOIN (LEFT OUTER JOIN)**
-
-- Retorna **todos os registros da tabela à esquerda** e apenas os correspondentes da tabela à direita.
-- Se não houver correspondência, a parte da tabela da direita retorna **NULL**.
-
-📌 **Exemplo:**
-
-```sql
-SELECT users.id, users.name, orders.id AS order_id
-FROM users
-LEFT JOIN orders ON users.id = orders.user_id;
-
-```
-
-✅ **Todos os usuários aparecem, mesmo os que não têm pedidos (com `order_id` como NULL).**
-
----
-
-### 🔹 **RIGHT JOIN (RIGHT OUTER JOIN)**
-
-- Retorna **todos os registros da tabela à direita** e apenas os correspondentes da tabela à esquerda.
-- Se não houver correspondência, a parte da tabela da esquerda retorna **NULL**.
-
-📌 **Exemplo:**
-
-```sql
-SELECT users.id, users.name, orders.id AS order_id
-FROM users
-RIGHT JOIN orders ON users.id = orders.user_id;
-
-```
-
-✅ **Todos os pedidos aparecem, mesmo os que não têm um usuário correspondente (com `users.id` como NULL).**
-
----
-
-### 🔹 **FULL JOIN (FULL OUTER JOIN)**
-
-- Retorna **todos os registros de ambas as tabelas**, preenchendo com **NULL** onde não houver correspondência.
-
-📌 **Exemplo:**
-
-```sql
-SELECT users.id, users.name, orders.id AS order_id
-FROM users
-FULL JOIN orders ON users.id = orders.user_id;
-
-```
-
-✅ **Retorna todos os usuários e pedidos, mesmo os que não têm correspondência.**
-
----
-
-### 🔹 **CROSS JOIN**
-
-- Faz um **produto cartesiano** das tabelas, combinando **todas as linhas de uma com todas da outra**.
-- Não precisa de condição `ON`.
-
-📌 **Exemplo:**
-
-```sql
-SELECT users.name, orders.id AS order_id
-FROM users
-CROSS JOIN orders;
-
-```
-
-✅ **Se há 5 usuários e 3 pedidos, o resultado tem 15 linhas.**
-
----
-
-### 🔹 **SELF JOIN**
-
-- Junta uma tabela com ela mesma.
-- Usado para comparar registros dentro da mesma tabela.
-
-📌 **Exemplo:**
-
-```sql
-SELECT e1.name AS employee, e2.name AS manager
-FROM employees e1
-LEFT JOIN employees e2 ON e1.manager_id = e2.id;
-
-```
-
-✅ **Lista funcionários junto com seus gerentes.**
-
----
-
-### **Resumo Rápido:**
-
-| JOIN | Retorna |
+| Join | Retorna |
 | --- | --- |
-| `INNER JOIN` | Somente correspondências |
-| `LEFT JOIN` | Tudo da esquerda + correspondências |
-| `RIGHT JOIN` | Tudo da direita + correspondências |
-| `FULL JOIN` | Tudo de ambos os lados |
-| `CROSS JOIN` | Produto cartesiano |
-| `SELF JOIN` | Tabela unida a si mesma |
+| `INNER JOIN` | Só os pares encontrados |
+| `LEFT JOIN` | Toda a tabela da esquerda; sem par, colunas da direita vêm `NULL` |
+| `RIGHT JOIN` | Toda a tabela da direita; o mesmo que inverter as tabelas num `LEFT JOIN` |
+| `FULL JOIN` | Todas as linhas dos dois lados |
+| `CROSS JOIN` | Todas as combinações (produto cartesiano) |
+| Self join | Não é um tipo: é a tabela unida a ela mesma com dois apelidos |
 
-Quer exemplos no contexto de um **Rails App** usando ActiveRecord? 😊
+## Todos os tipos, com os mesmos dados
 
-4o
+O exemplo roda em SQLite, que vem com o Python. O SQL é o mesmo no PostgreSQL.
 
-### Você disse:
+```python run
+import sqlite3
+db = sqlite3.connect(':memory:')
+db.executescript("""
+CREATE TABLE users  (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE orders (id INTEGER PRIMARY KEY, user_id INTEGER, total INTEGER);
+INSERT INTO users  VALUES (1, 'Ana'), (2, 'Bruno'), (3, 'Carla');
+INSERT INTO orders VALUES (10, 1, 50), (11, 1, 70), (12, 2, 30), (13, 99, 5);
+""")
 
-sim
+def rodar(join):
+    sql = f"SELECT u.name, o.id FROM users u {join} ORDER BY o.id, u.name"
+    print(db.execute(sql).fetchall())
 
-### O ChatGPT disse:
+rodar('INNER JOIN orders o ON o.user_id = u.id')
+# => [('Ana', 10), ('Ana', 11), ('Bruno', 12)]
+rodar('LEFT JOIN orders o ON o.user_id = u.id')
+# => [('Carla', None), ('Ana', 10), ('Ana', 11), ('Bruno', 12)]
+rodar('RIGHT JOIN orders o ON o.user_id = u.id')
+# => [('Ana', 10), ('Ana', 11), ('Bruno', 12), (None, 13)]
+rodar('FULL JOIN orders o ON o.user_id = u.id')
+# => [('Carla', None), ('Ana', 10), ('Ana', 11), ('Bruno', 12), (None, 13)]
 
-No **Ruby on Rails** com **ActiveRecord**, os joins podem ser feitos de maneira elegante e idiomática. Aqui estão os principais tipos de **JOINs** e como usá-los.
-
----
-
-## **1️⃣ INNER JOIN (default em joins)**
-
-No ActiveRecord, `joins` faz um **INNER JOIN**, ou seja, só traz registros que têm correspondência.
-
-### **Exemplo**:
-
-Listar **usuários que têm pedidos** (`User` com `Order`).
-
-```ruby
-ruby
-CopiarEditar
-User.joins(:orders)
-
+print(db.execute('SELECT COUNT(*) FROM users CROSS JOIN orders').fetchone()[0])
+# => 12
 ```
 
-🔹 Equivalente a:
+Repare: Carla não tem pedido; o pedido 13 aponta para um usuário que não existe. Uma chave estrangeira impediria o segundo caso. No PostgreSQL, `ORDER BY` crescente põe os `NULL` no fim; no SQLite, no começo.
+
+## Self join: funcionário e gerente
 
 ```sql
-SELECT users.* FROM users INNER JOIN orders ON users.id = orders.user_id;
-
+SELECT e.name AS funcionario, g.name AS gerente
+FROM employees e
+LEFT JOIN employees g ON g.id = e.manager_id;
 ```
 
-✅ **Retorna apenas usuários que têm pedidos.**
+O `LEFT` mantém quem não tem gerente.
 
----
+## Três erros que todo mundo comete
 
-## **2️⃣ LEFT JOIN (LEFT OUTER JOIN)**
+```python run
+import sqlite3
+db = sqlite3.connect(':memory:')
+db.executescript("""
+CREATE TABLE users    (id INTEGER, name TEXT);
+CREATE TABLE orders   (id INTEGER, user_id INTEGER, total INTEGER, status TEXT);
+CREATE TABLE payments (id INTEGER, user_id INTEGER);
+INSERT INTO users    VALUES (1, 'Ana'), (2, 'Bruno');
+INSERT INTO orders   VALUES (10, 1, 50, 'pago'), (11, 1, 70, 'pago');
+INSERT INTO payments VALUES (1, 1), (2, 1), (3, 1);
+""")
+q = lambda sql: db.execute(sql).fetchall()
 
-Para incluir **todos os usuários**, mesmo os que não têm pedidos, usamos `left_outer_joins`.
+# 1. Filtrar a tabela da direita no WHERE transforma o LEFT em INNER
+print(q("""SELECT DISTINCT u.name FROM users u
+           LEFT JOIN orders o ON o.user_id = u.id
+           WHERE o.status = 'pago' ORDER BY 1"""))
+# => [('Ana',)]
+print(q("""SELECT DISTINCT u.name FROM users u
+           LEFT JOIN orders o ON o.user_id = u.id AND o.status = 'pago' ORDER BY 1"""))
+# => [('Ana',), ('Bruno',)]
 
-### **Exemplo**:
+# 2. Dois joins 1:N multiplicam linhas: o total certo é 120
+print(q("""SELECT SUM(o.total) FROM users u
+           JOIN orders o ON o.user_id = u.id
+           JOIN payments p ON p.user_id = u.id"""))
+# => [(360,)]
 
-```ruby
-ruby
-CopiarEditar
-User.left_outer_joins(:orders)
-
+# 3. COUNT(*) conta a linha vazia do LEFT JOIN; COUNT(coluna) não
+print(q("""SELECT u.name, COUNT(*), COUNT(o.id) FROM users u
+           LEFT JOIN orders o ON o.user_id = u.id GROUP BY u.name ORDER BY 1"""))
+# => [('Ana', 2, 2), ('Bruno', 1, 0)]
 ```
 
-🔹 Equivalente a:
+Para o caso 2, agregue cada tabela antes de juntar (numa CTE ou subconsulta).
+
+## "Quem não tem" (anti-join)
 
 ```sql
-SELECT users.* FROM users LEFT OUTER JOIN orders ON users.id = orders.user_id;
-
+SELECT u.*
+FROM users u
+WHERE NOT EXISTS (SELECT 1 FROM orders o WHERE o.user_id = u.id);
 ```
 
-✅ **Retorna todos os usuários, preenchendo `NULL` para quem não tem pedidos.**
+Prefira `NOT EXISTS` a `NOT IN`: se a subconsulta do `NOT IN` devolver um único `NULL`, o resultado inteiro fica vazio.
 
----
+## No Rails com ActiveRecord
 
-## **3️⃣ RIGHT JOIN (não tem no ActiveRecord)**
-
-- O Rails **não suporta `RIGHT JOIN` nativamente**.
-- Se precisar, use **SQL puro** com `from` e `joins`.
-
-### **Exemplo**:
+| SQL | ActiveRecord |
+| --- | --- |
+| `INNER JOIN` | `User.joins(:orders)` |
+| `LEFT JOIN` | `User.left_outer_joins(:orders)` |
+| Anti-join | `User.where.missing(:orders)` |
+| Tem ao menos um | `User.where.associated(:orders).distinct` |
+| `CROSS`, `RIGHT`, `FULL` | SQL no `joins`: `User.joins("CROSS JOIN orders")` |
 
 ```ruby
-ruby
-CopiarEditar
-User.from("users RIGHT JOIN orders ON users.id = orders.user_id")
-
-```
-
-✅ **Retorna todos os pedidos, mesmo sem usuário correspondente.**
-
----
-
-## **4️⃣ FULL JOIN (FULL OUTER JOIN)**
-
-- Também **não tem suporte nativo** no Rails.
-- Mas podemos usar SQL puro.
-
-### **Exemplo**:
-
-```ruby
-ruby
-CopiarEditar
-User.find_by_sql(<<-SQL)
-  SELECT * FROM users
-  FULL OUTER JOIN orders ON users.id = orders.user_id
-SQL
-
-```
-
-✅ **Retorna tudo de ambos os lados, preenchendo `NULL` onde não há correspondência.**
-
----
-
-## **5️⃣ CROSS JOIN (Produto cartesiano)**
-
-- No Rails, usamos **Arel**.
-
-### **Exemplo**:
-
-```ruby
-ruby
-CopiarEditar
-User.joins("CROSS JOIN orders")
-
-```
-
-🔹 Equivalente a:
-
-```sql
-SELECT users.*, orders.* FROM users CROSS JOIN orders;
-
-```
-
-✅ **Cada usuário é combinado com todos os pedidos (perigoso em tabelas grandes!).**
-
----
-
-## **6️⃣ SELF JOIN (Relacionamento com a própria tabela)**
-
-- Exemplo clássico: **Usuário e Gerente** (estrutura hierárquica).
-
-### **Model**:
-
-```ruby
-ruby
-CopiarEditar
 class Employee < ApplicationRecord
-  has_many :subordinates, class_name: "Employee", foreign_key: "manager_id"
   belongs_to :manager, class_name: "Employee", optional: true
+  has_many :subordinates, class_name: "Employee", foreign_key: :manager_id
 end
 
+# Self join: escreva o apelido você mesmo, para não depender do que o Rails gera
+Employee
+  .joins("LEFT JOIN employees managers ON managers.id = employees.manager_id")
+  .select("employees.*, managers.name AS manager_name")
 ```
 
-### **Query**:
+`joins` repete o usuário uma vez por pedido: use `distinct` se quiser cada usuário uma vez.
+
+### `joins`, `includes`, `preload` ou `eager_load`?
+
+| Método | O que faz | Use para |
+| --- | --- | --- |
+| `joins` | Junta para filtrar; **não** carrega a associação | `where(orders: { status: "pago" })` |
+| `preload` | Carrega a associação em outra consulta | Evitar N+1 |
+| `eager_load` | Um `LEFT JOIN` que carrega tudo | Filtrar **e** usar a associação |
+| `includes` | Escolhe entre os dois acima | Caso comum |
 
 ```ruby
-ruby
-CopiarEditar
-Employee.joins(:manager).select("employees.*, managers.name AS manager_name")
+# N+1: uma consulta por usuário
+User.all.each { |u| puts u.orders.size }
 
+# Duas consultas no total
+User.includes(:orders).each { |u| puts u.orders.size }
 ```
 
-✅ **Lista funcionários junto com o nome do gerente.**
+## Performance
 
----
+- Indexe a coluna da chave estrangeira. O PostgreSQL indexa a chave primária sozinho, mas **não** a estrangeira.
+- O banco escolhe entre *nested loop*, *hash join* e *merge join*. Veja qual com `EXPLAIN (ANALYZE, BUFFERS)`.
+- Tipos diferentes dos dois lados (`text` com `integer`) podem exigir conversão e impedir o uso do índice.
 
-## **Resumindo:**
+## Referências
 
-| Tipo de JOIN | ActiveRecord | Alternativa |
-| --- | --- | --- |
-| INNER JOIN | `joins(:orders)` | - |
-| LEFT JOIN | `left_outer_joins(:orders)` | - |
-| RIGHT JOIN | ❌ | `from("users RIGHT JOIN orders ...")` |
-| FULL JOIN | ❌ | `find_by_sql(...)` |
-| CROSS JOIN | `joins("CROSS JOIN orders")` | - |
-| SELF JOIN | `joins(:manager)` | - |
+- [PostgreSQL: Joined Tables](https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-JOIN)
+- [Rails Guides: Joining Tables](https://guides.rubyonrails.org/active_record_querying.html#joining-tables)
+- [Use The Index, Luke: joins](https://use-the-index-luke.com/sql/join)
+- Veja também: [SQL](../sql/sql.md), [PostgreSQL](../postgres/postgres.md)

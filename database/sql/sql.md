@@ -136,7 +136,9 @@ WHERE active = TRUE;
 
 ```sql
 CREATE INDEX idx_sales_covering ON sales(customer_id, sale_date, amount);
--- Consulta só lê do índice, sem tocar na tabela.
+-- Um "index only scan" evita a tabela quando as páginas estão marcadas
+-- como visíveis (VACUUM em dia). INCLUDE guarda colunas só para leitura:
+CREATE INDEX idx_sales_inc ON sales(customer_id, sale_date) INCLUDE (amount);
 ```
 
 ### 3.2 EXPLAIN / EXPLAIN ANALYZE
@@ -216,7 +218,7 @@ COMMIT;
   END; $$ LANGUAGE plpgsql;
   ```
 
-* **Procedure** (não retorna):
+* **Procedure** (chamada com `CALL`; pode controlar transações):
 
   ```sql
   CREATE PROCEDURE archive_old_orders(cutoff DATE) LANGUAGE plpgsql AS $$
@@ -235,7 +237,7 @@ CREATE TABLE audit_log (
   id SERIAL PRIMARY KEY,
   table_name TEXT,
   operation TEXT,
-  changed_at TIMESTAMP DEFAULT NOW()
+  changed_at TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE FUNCTION log_changes() RETURNS trigger AS $$
@@ -265,8 +267,9 @@ CREATE TRIGGER trg_audit
 * **Consultas**:
 
   ```sql
+  -- @> usa o índice GIN acima; details->>'status' = 'shipped' não usa
   SELECT * FROM orders
-  WHERE details->>'status' = 'shipped';
+  WHERE details @> '{"status": "shipped"}';
   ```
 
 ### 6.2 Busca Full-Text (PostgreSQL)
@@ -298,3 +301,96 @@ WHERE tsv @@ plainto_tsquery('portuguese', 'evolução do SQL');
 ### Conclusão
 
 Este panorama aborda desde a modelagem até tópicos de alto desempenho e programação interna do banco. Recomenda-se aprofundar em cada recurso no manual do seu SGBD (PostgreSQL, SQL Server, Oracle etc.) para detalhes de sintaxe e limitações específicas.
+
+---
+
+## Exemplo executável: janelas, ranking e CTE recursiva
+
+```python run
+import sqlite3
+db = sqlite3.connect(':memory:')
+db.executescript("""
+CREATE TABLE vendas (dia INTEGER, loja TEXT, valor INTEGER);
+INSERT INTO vendas VALUES (1,'A',10),(2,'A',30),(3,'A',30),(1,'B',5),(2,'B',50);
+CREATE TABLE cargos (id INTEGER, chefe INTEGER, nome TEXT);
+INSERT INTO cargos VALUES (1,NULL,'CEO'),(2,1,'CTO'),(3,2,'Dev'),(4,1,'CFO');
+""")
+
+# Acumulado por loja: as linhas continuam separadas
+for linha in db.execute("""
+    SELECT loja, dia, valor, SUM(valor) OVER (PARTITION BY loja ORDER BY dia)
+    FROM vendas WHERE loja = 'A' ORDER BY dia"""):
+    print(linha)
+# => ('A', 1, 10, 10)
+# => ('A', 2, 30, 40)
+# => ('A', 3, 30, 70)
+
+# Empate: ROW_NUMBER desempata, RANK pula, DENSE_RANK não pula
+for linha in db.execute("""
+    SELECT valor, ROW_NUMBER() OVER w, RANK() OVER w, DENSE_RANK() OVER w
+    FROM vendas WHERE loja = 'A' WINDOW w AS (ORDER BY valor DESC) ORDER BY 2"""):
+    print(linha)
+# => (30, 1, 1, 1)
+# => (30, 2, 1, 1)
+# => (10, 3, 3, 2)
+
+# A maior venda de cada loja
+print(db.execute("""
+    WITH r AS (SELECT *, ROW_NUMBER() OVER
+                 (PARTITION BY loja ORDER BY valor DESC, dia) AS n FROM vendas)
+    SELECT loja, dia, valor FROM r WHERE n = 1 ORDER BY loja""").fetchall())
+# => [('A', 2, 30), ('B', 2, 50)]
+
+# Hierarquia
+print(db.execute("""
+    WITH RECURSIVE t(id, caminho) AS (
+      SELECT id, nome FROM cargos WHERE chefe IS NULL
+      UNION ALL
+      SELECT c.id, t.caminho || ' > ' || c.nome FROM cargos c JOIN t ON c.chefe = t.id)
+    SELECT caminho FROM t ORDER BY caminho""").fetchall())
+# => [('CEO',), ('CEO > CFO',), ('CEO > CTO',), ('CEO > CTO > Dev',)]
+```
+
+## Exemplo executável: `NULL` não é igual a nada
+
+```python run
+import sqlite3
+q = lambda sql: sqlite3.connect(':memory:').execute(sql).fetchone()[0]
+print(q("SELECT NULL = NULL"))              # => None
+print(q("SELECT NULL IS NULL"))             # => 1
+print(q("SELECT 1 NOT IN (2, NULL)"))       # => None
+print(q("SELECT COALESCE(NULL, 'padrão')")) # => padrão
+```
+
+A terceira linha é a origem de muito relatório vazio: `NOT IN` com um `NULL` na lista nunca é verdadeiro.
+
+## Ordem lógica de uma consulta
+
+`FROM` / `JOIN` → `WHERE` → `GROUP BY` → `HAVING` → `SELECT` (e janelas) → `DISTINCT` → `ORDER BY` → `LIMIT`
+
+Isso explica por que o `WHERE` não enxerga um apelido criado no `SELECT`, e por que filtrar uma função de janela exige uma CTE.
+
+## Fenômenos de concorrência
+
+| Nível (padrão SQL) | Leitura suja | Leitura não repetível | Fantasma |
+| --- | --- | --- | --- |
+| Read uncommitted | possível | possível | possível |
+| Read committed | não | possível | possível |
+| Repeatable read | não | não | possível (não no PostgreSQL) |
+| Serializable | não | não | não |
+
+## Armadilhas
+
+- **Função sobre a coluna no `WHERE`**: `WHERE lower(email) = ...` ignora o índice em `email`. Crie um índice em `lower(email)`.
+- **Ordem no índice composto**: `(a, b)` ajuda a filtrar por `a` ou por `a` e `b`; por `b` sozinho, pouco ou nada.
+- **`SELECT *` em código**: quebra quando a tabela muda e impede leitura só pelo índice.
+- **`UPDATE` sem `WHERE`**: em sessão manual, comece por `BEGIN`.
+- **Montar SQL com concatenação**: injeção. Use parâmetros sempre.
+
+## Referências
+
+- [PostgreSQL: tutorial de window functions](https://www.postgresql.org/docs/current/tutorial-window.html)
+- [Use The Index, Luke](https://use-the-index-luke.com/)
+- [Modern SQL](https://modern-sql.com/)
+- [SQLite: funções de janela](https://www.sqlite.org/windowfunctions.html)
+- Veja também: [Joins](../joins/joins.md), [PostgreSQL](../postgres/postgres.md)

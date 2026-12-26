@@ -86,20 +86,22 @@ F = {Unlocked}
 ### 6.1 JavaScript (xstate)
 
 ```js
-import { createMachine, interpret } from 'xstate';
+// npm install xstate (versão 5)
+import { createMachine, createActor } from 'xstate';
 
 const turnstile = createMachine({
   id: 'turnstile',
   initial: 'locked',
   states: {
-    locked: { on: { COIN: 'unlocked', PUSH: 'locked' } },
-    unlocked: { on: { PUSH: 'locked', COIN: 'unlocked' } }
-  }
+    locked: { on: { COIN: 'unlocked' } },
+    unlocked: { on: { PUSH: 'locked' } },
+  },
 });
 
-const service = interpret(turnstile).start();
-service.subscribe(state => console.log(state.value));
-service.send('COIN'); // unlocked
+const actor = createActor(turnstile);
+actor.subscribe((snapshot) => console.log(snapshot.value));
+actor.start();
+actor.send({ type: 'COIN' }); // unlocked
 ```
 
 ### 6.2 Python (transitions)
@@ -121,53 +123,39 @@ machine = Machine(model=turnstile, states=states, transitions=transitions, initi
 print(turnstile.state)  # 'locked'
 turnstile.coin()
 print(turnstile.state)  # 'unlocked'
+# Evento sem transição definida lança MachineError
 ```
 
-### 6.3 Ruby (state\_machine gem)
+### 6.3 Ruby (gem `state_machines`)
 
 ```ruby
-require 'state_machine'
+# gem install state_machines (sucessora mantida da antiga state_machine)
+require "state_machines"
 
 class Turnstile
   state_machine initial: :locked do
-    event :coin do
-      transition locked: :unlocked
-    end
+    event(:coin) { transition locked: :unlocked }
+    event(:push) { transition unlocked: :locked }
 
-    event :push do
-      transition unlocked: :locked, locked: :locked
-    end
-
-    state :locked do
-      # Ação ao entrar em :locked
-      before_transition any => :locked do |obj, _|
-        puts 'Transitioning to locked state'
-      end
-    end
-
-    state :unlocked do
-      # Ação ao entrar em :unlocked
-      before_transition any => :unlocked do |obj, _|
-        puts 'Transitioning to unlocked state'
-      end
+    before_transition(any => any) do |_catraca, transicao|
+      puts "#{transicao.from} -> #{transicao.to} (#{transicao.event})"
     end
   end
 end
 
-# Uso
 t = Turnstile.new
-puts t.state   # => "locked"
-t.coin         # => "Transitioning to unlocked state"
-puts t.state   # => "unlocked"
-t.push         # => "Transitioning to locked state"
-puts t.state   # => "locked"
+t.state      # "locked"
+t.can_push?  # false
+t.coin       # imprime "locked -> unlocked (coin)" e devolve true
+t.coin       # false: não há transição de unlocked por coin
+t.push!      # como push, mas lança exceção se a transição for inválida
 ```
 
 **Explicação**:
 
 1. `state_machine initial: :locked` define o estado inicial.
 2. `event :coin` e `:push` configuram transições de estados.
-3. `state :locked` e `:unlocked` permitem hooks como `before_transition` para executar código.
+3. `before_transition` executa código antes de qualquer mudança de estado.
 4. Chamadas `t.coin` e `t.push` acionam transições e ações associadas.
 
 ---
@@ -200,3 +188,77 @@ puts t.state   # => "locked"
 ## Conclusão
 
 Máquinas de estado são fundamentais para modelar lógica de controle em sistemas reativos, oferecendo clareza e previsibilidade. Utilizando autômatos, statecharts e implementações em linguagens como Ruby, Python e JavaScript, você pode construir sistemas escaláveis, testáveis e confiáveis.
+
+---
+
+## Exemplo executável: pedido sem biblioteca
+
+Uma tabela de transições já resolve muito caso real. O que **não** está na tabela é proibido:
+
+```ruby run
+class Pedido
+  TransicaoInvalida = Class.new(StandardError)
+
+  TRANSICOES = {
+    pendente: { pagar: :pago, cancelar: :cancelado },
+    pago:     { enviar: :enviado, cancelar: :reembolsado },
+    enviado:  { entregar: :entregue }
+  }.freeze
+
+  attr_reader :estado, :historico
+
+  def initialize
+    @estado = :pendente
+    @historico = []
+  end
+
+  def pode?(evento) = TRANSICOES.dig(estado, evento) ? true : false
+
+  def disparar(evento)
+    novo = TRANSICOES.dig(estado, evento) or
+      raise TransicaoInvalida, "#{evento} não vale em #{estado}"
+    @historico << "#{estado}->#{novo}"
+    @estado = novo
+  end
+end
+
+pedido = Pedido.new
+puts pedido.pode?(:enviar)      # => false
+puts pedido.disparar(:pagar)    # => pago
+puts pedido.disparar(:cancelar) # => reembolsado
+begin
+  pedido.disparar(:enviar)
+rescue Pedido::TransicaoInvalida => e
+  puts e.message                # => enviar não vale em reembolsado
+end
+puts pedido.historico.join(", ") # => pendente->pago, pago->reembolsado
+```
+
+## Sinal de que você precisa de uma
+
+Três booleanos (`pago`, `enviado`, `cancelado`) permitem oito combinações, e a maioria não faz sentido (enviado e não pago, por exemplo). Um campo `estado` só aceita os casos que existem.
+
+## No banco: evitar duas transições ao mesmo tempo
+
+```sql
+UPDATE pedidos SET estado = 'pago'
+WHERE id = 42 AND estado = 'pendente';
+-- 0 linhas afetadas: outro processo mudou antes
+```
+
+Uma `CHECK (estado IN (...))` ou um tipo `ENUM` impede valor inventado.
+
+## Armadilhas
+
+- **Efeito colateral antes de gravar**: o e-mail sai e a transação falha. Grave primeiro; envie depois do commit.
+- **Mudar o campo direto** (`update_column(:estado, ...)`) e pular a máquina.
+- **Um estado para tudo**: pagamento e entrega andam em ritmos diferentes; use duas máquinas.
+- **Remover um estado do código** com linhas antigas ainda nele: migre os dados antes.
+
+## Referências
+
+- [Harel: Statecharts, a visual formalism (1987)](https://www.sciencedirect.com/science/article/pii/0167642387900359)
+- [XState: documentação](https://stately.ai/docs/xstate)
+- [state_machines (Ruby)](https://github.com/state-machines/state_machines)
+- [Temporal: documentação](https://docs.temporal.io/)
+- Veja também: [State pattern](../../design-patterns-ou-padroes-de-projeto/design-patterns.md), [CQRS](../../architectural-patterns/architectures.md)

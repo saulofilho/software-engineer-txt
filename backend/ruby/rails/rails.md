@@ -20,7 +20,8 @@ Este guia aborda, de forma avançada, o **Ruby on Rails** (Rails), um framework 
   * **ActiveSupport**: extensão da linguagem Ruby com utilitários.
   * **ActionMailer**: envio de emails.
   * **ActiveJob**: abstração para jobs em background.
-  * **Asset Pipeline**: gerenciamento de CSS, JavaScript e imagens.
+  * **Hotwire** (Turbo e Stimulus): interatividade com pouco JavaScript.
+  * **Propshaft**: entrega de CSS, JavaScript e imagens (substituiu o Sprockets como padrão).
 
 ---
 
@@ -28,8 +29,8 @@ Este guia aborda, de forma avançada, o **Ruby on Rails** (Rails), um framework 
 
 ### 2.1 Requisitos
 
-* **Ruby**: versão 2.7.x ou 3.x.
-* **Rails**: versão 6.x ou 7.x.
+* **Ruby**: 3.2 ou mais novo (exigência do Rails 8).
+* **Rails**: 8.x. Veja quais versões ainda recebem correção na [política de manutenção](https://guides.rubyonrails.org/maintenance_policy.html).
 * **Bundler**: gerenciador de gems.
 * **Banco de Dados**: PostgreSQL (recomendado), MySQL, SQLite (para desenvolvimento).
 
@@ -52,8 +53,9 @@ source ~/.bashrc
 
 # Instalar Ruby
 eval "$(rbenv init -)"
-rbenv install 3.1.2
-rbenv global 3.1.2
+rbenv install -l            # lista as versões; use a mais nova com suporte
+rbenv install <versao>
+rbenv global <versao>
 ruby -v  # verificar versão
 
 # Instalar Bundler
@@ -63,7 +65,7 @@ gem install bundler
 ### 2.3 Instalando Rails
 
 ```bash
-gem install rails -v 7.0.4  # exemplo de versão
+gem install rails
 rails -v  # verificar versão instalada
 ```
 
@@ -75,7 +77,7 @@ cd myapp
 ```
 
 * `-d postgresql`: define PostgreSQL como banco de dados padrão.
-* `--css=bootstrap`: adiciona suporte ao Bootstrap via importmap ou webpacker.
+* `--css=bootstrap`: adiciona suporte ao Bootstrap (exige Node para compilar).
 
 ### 2.5 Configuração do Banco de Dados (database.yml)
 
@@ -152,7 +154,7 @@ myapp/
 * **Migration Exemplo**:
 
   ```ruby
-  class CreateArticles < ActiveRecord::Migration[6.1]
+  class CreateArticles < ActiveRecord::Migration[8.0]
     def change
       create_table :articles do |t|
         t.string :title, null: false
@@ -235,7 +237,7 @@ myapp/
       if @article.save
         redirect_to @article, notice: 'Artigo criado com sucesso.'
       else
-        render :new, status: :unprocessable_entity
+        render :new, status: :unprocessable_content
       end
     end
 
@@ -247,7 +249,7 @@ myapp/
       if @article.update(article_params)
         redirect_to @article, notice: 'Artigo atualizado.'
       else
-        render :edit, status: :unprocessable_entity
+        render :edit, status: :unprocessable_content
       end
     end
 
@@ -263,7 +265,7 @@ myapp/
     end
 
     def article_params
-      params.require(:article).permit(:title, :body, :published)
+      params.expect(article: [:title, :body, :published]) # Rails 8; antes: require + permit
     end
   end
   ```
@@ -308,7 +310,7 @@ myapp/
 
   ```erb
   <!-- app/views/articles/_form.html.erb -->
-  <%= form_with(model: @article, local: true) do |form| %>
+  <%= form_with(model: @article) do |form| %>
     <% if @article.errors.any? %>
       <div class="error_messages">
         <h2><%= pluralize(@article.errors.count, "erro") %> impediram o salvamento:</h2>
@@ -402,7 +404,7 @@ myapp/
 * **Migrações Customizadas**:
 
   ```ruby
-  class AddIndexToArticlesTitle < ActiveRecord::Migration[6.1]
+  class AddIndexToArticlesTitle < ActiveRecord::Migration[8.0]
     def change
       add_index :articles, :title, unique: true
     end
@@ -436,6 +438,7 @@ myapp/
   class Article < ApplicationRecord
     belongs_to :user
     has_many :comments, dependent: :destroy
+    has_many :taggings, dependent: :destroy
     has_many :tags, through: :taggings
   end
 
@@ -480,12 +483,15 @@ myapp/
 * **Transações**:
 
   ```ruby
-  ActiveRecord::Base.transaction do
-    user.save!
-    profile.save!
-  end
+  begin
+    ActiveRecord::Base.transaction do
+      user.save!    # o ! importa: só exceção desfaz a transação
+      profile.save!
+    end
   rescue ActiveRecord::RecordInvalid => e
-    # tratar erro e rollback automático
+    # o rollback já aconteceu; trate o erro
+    Rails.logger.warn(e.message)
+  end
   ```
 
 ---
@@ -535,7 +541,7 @@ myapp/
 * **Envio via Formulário**:
 
   ```erb
-  <%= form_with(model: @article, local: true) do |f| %>
+  <%= form_with(model: @article) do |f| %>
     <%= f.file_field :cover_image %>
     <%= f.file_field :documents, multiple: true %>
     <!-- demais campos -->
@@ -551,11 +557,11 @@ myapp/
 
 * **Gerar Channel**:
 
-  ````bash
-  rails generate channel Chat\ n```
-  - Gera `app/channels/chat_channel.rb` e `app/javascript/channels/chat_channel.js`.
+  ```bash
+  rails generate channel Chat
+  ```
 
-  ````
+  Gera `app/channels/chat_channel.rb` e `app/javascript/channels/chat_channel.js`.
 
 * **Exemplo de Channel**:
 
@@ -581,7 +587,9 @@ myapp/
   consumer.subscriptions.create({ channel: "ChatChannel", room: "general" }, {
     received(data) {
       const messages = document.getElementById('messages')
-      messages.insertAdjacentHTML('beforeend', `<p>${data.user}: ${data.message}</p>`)
+      const p = document.createElement('p')
+      p.textContent = `${data.user}: ${data.message}` // texto, não HTML: evita XSS
+      messages.append(p)
     },
     sendMessage(user, message) {
       this.perform('receive', { user: user, message: message })
@@ -594,7 +602,7 @@ myapp/
   ```erb
   <!-- app/views/chats/show.html.erb -->
   <div id="messages"></div>
-  <%= form_with url: '#', id: 'message_form', local: true do |f| %>
+  <%= form_with url: '#', id: 'message_form' do |f| %>
     <%= f.text_field :message, id: 'message_input' %>
     <%= f.submit 'Enviar' %>
   <% end %>
@@ -621,19 +629,13 @@ myapp/
 * **Instalação**:
 
   ```bash
-  # Adicionar ao Gemfile
+  bundle add devise
+  rails generate devise:install
+  rails generate devise User
+  rails db:migrate
   ```
 
-gem 'devise'
-bundle install
-rails generate devise\:install
-
-````
-- **Configuração Inicial**:
-```bash
-rails generate devise User
-rails db:migrate
-````
+> Desde o Rails 8, `rails generate authentication` cria login, sessão e recuperação de senha em código seu, sem gem.
 
 * **Rotas Geradas**: `/users/sign_in`, `/users/sign_up`, `/users/edit`, etc.
 * **Autenticar Controllers**:
@@ -690,7 +692,7 @@ rails db:migrate
       if @article.update(article_params)
         redirect_to @article
       else
-        render :edit
+        render :edit, status: :unprocessable_content
       end
     end
   end
@@ -860,33 +862,31 @@ cd myapi
 
 * **Instalação**:
 
-  ```bash
-  # Adicionar ao Gemfile no grupo de desenvolvimento/test
+  ```ruby
+  # Gemfile
+  group :development, :test do
+    gem 'rspec-rails'
+    gem 'factory_bot_rails'
+    gem 'faker'
+    gem 'shoulda-matchers'
+  end
   ```
 
-group \:development, \:test do
-gem 'rspec-rails', '\~> 5.0'
-gem 'factory\_bot\_rails'
-gem 'faker'
-end
+  ```bash
+  bundle install
+  rails generate rspec:install
+  ```
 
-bundle install
-rails generate rspec\:install
+* **Estrutura de Diretórios**:
 
-```
-
-- **Estrutura de Diretórios**:
-```
-
-spec/
-├── controllers/
-├── models/
-├── factories/
-├── serializers/
-├── requests/
-└── rails\_helper.rb
-
-````
+  ```text
+  spec/
+  ├── models/
+  ├── requests/
+  ├── system/
+  ├── factories/
+  └── rails_helper.rb
+  ```
 
 ### 10.3 Exemplo de Teste de Model (RSpec + FactoryBot)
 
@@ -895,14 +895,14 @@ spec/
 require 'rails_helper'
 
 RSpec.describe Article, type: :model do
-subject { build(:article) }
+  subject { build(:article) }
 
-it { is_expected.to validate_presence_of(:title) }
-it { is_expected.to validate_length_of(:title).is_at_least(5) }
-it { is_expected.to belong_to(:user) }
-it { is_expected.to have_many(:comments).dependent(:destroy) }
+  it { is_expected.to validate_presence_of(:title) }
+  it { is_expected.to validate_length_of(:title).is_at_least(5) }
+  it { is_expected.to belong_to(:user) }
+  it { is_expected.to have_many(:comments).dependent(:destroy) }
 end
-````
+```
 
 * **Configurar Factory**:
 
@@ -989,7 +989,7 @@ end
 
 ---
 
-## 11. Test-Driven Development (TDD) e Desenvolvimento Guiado por Ciência de Testes
+## 11. Test-Driven Development (TDD) 
 
 * **Ciclo Red-Green-Refactor**:
 
@@ -1005,7 +1005,7 @@ end
 
 * **Práticas**:
 
-  * Cobertura de teste mínima de 80%.
+  * Cobertura mostra o que **não** foi testado; um número alto não prova qualidade.
   * Foco em testes de unidade e testes de integração/feature.
   * Uso de ferramentas de análise de cobertura como SimpleCov.
 
@@ -1017,7 +1017,7 @@ end
 
 * **Puma**: servidor web/threaded padrão no Rails 5+.
 * **Passenger**: integrado a Nginx/Apache via módulo.
-* **Unicorn**: servidor baseado em processos forking (bom para CPU-bound).
+* **Falcon**: baseado em fibers, bom para muita espera de rede.
 
 ### 12.2 Configuração Básica de Puma
 
@@ -1025,7 +1025,7 @@ end
 # config/puma.rb
 
 environment ENV.fetch("RAILS_ENV") { "development" }
-threads_count = ENV.fetch("RAILS_MAX_THREADS") { 5 }
+threads_count = ENV.fetch("RAILS_MAX_THREADS") { 3 }
 threads threads_count, threads_count
 
 port ENV.fetch("PORT") { 3000 }
@@ -1034,10 +1034,6 @@ port ENV.fetch("PORT") { 3000 }
 workers ENV.fetch("WEB_CONCURRENCY") { 2 }
 preload_app!
 
-# Checar master process antes de forkar
-on_worker_boot do
-  ActiveRecord::Base.establish_connection if defined?(ActiveRecord)
-end
 ```
 
 ### 12.3 Configuração Nginx como Proxy Reverso
@@ -1059,17 +1055,18 @@ server {
         add_header Cache-Control public;
     }
 
-    try_files $uri/index.html $uri @puma;
+    try_files $uri @puma;
 
     location @puma {
         proxy_pass http://puma_server;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
         proxy_redirect off;
     }
 
     error_page 500 502 503 504 /500.html;
-    client_max_body_size 4G;
+    client_max_body_size 20m;
     keepalive_timeout 10;
 }
 ```
@@ -1094,7 +1091,7 @@ server {
   ```bash
   RAILS_ENV=production rails assets:precompile
   ```
-* **Cache**: usar configurador de CDN ou armazenamento S3 via gems como `asset_sync`.
+* **Cache**: aponte um CDN para a aplicação com `config.asset_host`.
 
 ### 12.6 Gerenciamento de Processo
 
@@ -1153,7 +1150,7 @@ server {
 5. **Background Jobs**: extrair trabalhos demorados para ActiveJob (Sidekiq, Resque).
 6. **Caching**: usar fragment caching, Russian Doll Caching e low-level caching com Redis.
 7. **Internacionalização (I18n)**: organizar arquivos em `config/locales/*.yml` e usar `t('key')` em views.
-8. **Proteção contra CSRF e XSS**: usar `csrf_meta_tags`, `sanitize`, UJS para links destructivos.
+8. **Proteção contra CSRF e XSS**: usar `csrf_meta_tags`, `sanitize`, `button_to` para ações destrutivas (nunca um link `GET`).
 9. **Segurança de SQL**: evitar interpolação, usar query methods e prepared statements.
 10. **Documentar API**: usar Swagger via gems como `rswag` para gerar documentação interativa.
 
@@ -1185,7 +1182,7 @@ server {
 ### 14.3 Otimizações de Banco de Dados
 
 * **Indexação**: adicionar índices nas colunas utilizadas em `WHERE`, `ORDER BY`.
-* **Query Caching**: habilitar `config.action_controller.perform_caching = true` e usar `cache` em views.
+* **Query cache**: o Rails já reaproveita consultas idênticas dentro da mesma requisição.
 * **Eager Loading**: usar `includes` para evitar N+1 queries.
 
 ### 14.4 Caching
@@ -1258,17 +1255,15 @@ server {
 
 ### 16.2 OAuth e OpenID Connect
 
-* **OmniAuth**: middleware de autenticação com prov\~e\~\~edur possíveis (Google, Facebook, GitHub).
+* **OmniAuth**: middleware de autenticação com vários provedores (Google, Facebook, GitHub).
 * **Configuração**:
 
   ```ruby
   # Gemfile
+  gem 'omniauth-google-oauth2'
+  gem 'omniauth-rails_csrf_protection' # o login precisa sair por POST
   ```
 
-gem 'omniauth'
-gem 'omniauth-google-oauth2'
-
-````
 ```ruby
 # config/initializers/omniauth.rb
 Rails.application.config.middleware.use OmniAuth::Builder do
@@ -1276,11 +1271,11 @@ Rails.application.config.middleware.use OmniAuth::Builder do
     scope: 'userinfo.email, userinfo.profile'
   }
 end
-````
+```
 
 ### 16.3 Background Jobs (ActiveJob e Sidekiq)
 
-* **ActiveJob** abstratifica diferentes backends:
+* **ActiveJob** abstrai diferentes backends:
 
   ```ruby
   # app/jobs/send_email_job.rb
@@ -1377,7 +1372,7 @@ end
     end
 
     def comments_count
-      h.pluralize(object.comments.count, 'comentário')
+      h.pluralize(object.comments.size, 'comentário')
     end
   end
   ```
@@ -1411,7 +1406,8 @@ end
     end
   end
 
-  # Em Article model\ nclass Article < ApplicationRecord
+  # Em app/models/article.rb
+  class Article < ApplicationRecord
     include Slugifiable
   end
   ```
@@ -1450,12 +1446,12 @@ end
 
 ### 18.3 Ferramentas de Depuração em Desenvolvimento
 
-* **Byebug / Pry**: pontas de interrupção no código para inspeção interativa.
+* **debug** (já vem no Rails): ponto de parada com `binding.break`. Byebug e Pry são as alternativas antigas.
 
   ```ruby
   # app/controllers/articles_controller.rb
   def show
-    byebug
+    binding.break
     @article = Article.find(params[:id])
   end
   ```
@@ -1537,29 +1533,28 @@ end
       runs-on: ubuntu-latest
       services:
         db:
-          image: postgres:13
+          image: postgres:17
           env:
             POSTGRES_USER: postgres
             POSTGRES_PASSWORD: postgres
           ports:
             - 5432:5432
           options: >-
-            --health-cmd="pg_isready -U postgres" \
-            --health-interval=10s \
-            --health-timeout=5s \
+            --health-cmd="pg_isready -U postgres"
+            --health-interval=10s
+            --health-timeout=5s
             --health-retries=5
       env:
         RAILS_ENV: test
         DATABASE_URL: postgres://postgres:postgres@localhost:5432/myapp_test
       steps:
-        - uses: actions/checkout@v3
+        - uses: actions/checkout@v7
         - uses: ruby/setup-ruby@v1
           with:
-            ruby-version: 3.1
+            bundler-cache: true   # lê .ruby-version e guarda as gems
         - name: Install dependencies
           run: |
-            gem install bundler
-            bundle install --jobs 4 --retry 3
+            bundle --version   # as gems já vieram do setup-ruby
         - name: Set up database
           run: |
             bundle exec rails db:create db:schema:load
@@ -1570,7 +1565,8 @@ end
 
 ### 20.3 Deploy Contínuo (CD)
 
-* **Heroku**: `git push heroku main`, configurar buildpacks.
+* **Kamal** (vem no Rails 8): publica containers em servidores seus com `kamal deploy`.
+* **Heroku**: `git push heroku main`.
 * **Capistrano** para deploy em servidores próprios:
 
   ```ruby
@@ -1578,13 +1574,12 @@ end
   require 'capistrano/setup'
   require 'capistrano/deploy'
   require 'capistrano/rails'
-  require 'capistrano/passenger'
+  require 'capistrano/puma' # gem capistrano3-puma
   ```
 
   ```ruby
   # config/deploy.rb
-  lock '3.17.0'
-  set :application, 'myapp'
+    set :application, 'myapp'
   set :repo_url, 'git@github.com:user/myapp.git'
   set :deploy_to, '/var/www/myapp'
   set :branch, 'main'
@@ -1616,3 +1611,136 @@ end
 ## 22. Conclusão
 
 O Ruby on Rails é um framework maduro e poderoso, ideal para construir aplicações web de todos os tamanhos. Ao seguir convenções, aplicar boas práticas e utilizar o vasto ecossistema de gems, é possível desenvolver rapidamente soluções escaláveis e de manutenção simplificada.
+
+---
+
+> **O deploy moderno**: `rails new` já gera um `Dockerfile` de produção. As seções de systemd e NGINX acima servem para servidores tradicionais. Em container, o **Thruster** entrega os arquivos estáticos e comprime.
+
+> **Exceção que some**: `PublishService` devolve `false` tanto para "sem permissão" quanto para "dados inválidos". Quem chama não consegue explicar o erro. Prefira um resultado com motivo, como abaixo.
+
+## Os erros que mais aparecem
+
+### N+1, e o que `includes` não resolve
+
+```ruby
+posts = Post.includes(:comments)
+posts.each { |p| p.comments.count }  # ainda N+1: count SEMPRE vai ao banco
+posts.each { |p| p.comments.size }   # usa o que já foi carregado
+```
+
+| Método | Associação carregada | Não carregada |
+| --- | --- | --- |
+| `count` | Consulta | Consulta |
+| `length` | Conta na memória | Carrega tudo e conta |
+| `size` | Conta na memória | Faz `COUNT` |
+
+Para impedir que o N+1 volte: `config.active_record.strict_loading_by_default = true` em desenvolvimento, ou `Post.strict_loading`.
+
+### Validação de unicidade tem corrida
+
+`validates :email, uniqueness: true` consulta e depois grava. Duas requisições simultâneas passam. O índice único é a garantia; a validação é a mensagem bonita:
+
+```ruby
+add_index :users, "lower(email)", unique: true
+
+def create
+  @user = User.new(user_params)
+  if @user.save
+    redirect_to @user
+  else
+    render :new, status: :unprocessable_content
+  end
+rescue ActiveRecord::RecordNotUnique
+  @user.errors.add(:email, :taken)
+  render :new, status: :unprocessable_content
+end
+```
+
+### Buscar sem dono
+
+```ruby
+Article.find(params[:id])                 # qualquer id de qualquer pessoa
+current_user.articles.find(params[:id])   # 404 para o que não é dela
+```
+
+### Migração que derruba produção
+
+Durante o deploy, código antigo e novo rodam **juntos**. Para renomear uma coluna:
+
+1. Crie a coluna nova.
+2. Grave nas duas.
+3. Copie os dados antigos em lotes.
+4. Leia da nova.
+5. Remova a velha, em outro deploy, depois de `self.ignored_columns += ["antiga"]`.
+
+A gem `strong_migrations` avisa sobre as operações perigosas.
+
+### Percorrer tabela grande
+
+```ruby
+User.all.each { |u| puts u.id }                 # carrega tudo na memória
+User.find_each(batch_size: 1000) { |u| puts u.id }  # em lotes
+User.where(active: nil).in_batches { |lote| lote.update_all(active: true) } # sem callbacks
+```
+
+## Exemplo executável: resultado com motivo
+
+```ruby run
+Result = Data.define(:ok, :value, :error) do
+  def self.success(value) = new(ok: true, value: value, error: nil)
+  def self.failure(error) = new(ok: false, value: nil, error: error)
+end
+
+class PublishArticle
+  def call(article, user)
+    return Result.failure(:forbidden) unless article[:author] == user
+    return Result.failure(:blank_body) if article[:body].to_s.strip.empty?
+
+    Result.success(article.merge(published: true))
+  end
+end
+
+artigo = { author: "ana", body: "texto" }
+publicar = PublishArticle.new
+puts publicar.call(artigo, "bia").error                    # => forbidden
+puts publicar.call(artigo.merge(body: " "), "ana").error   # => blank_body
+
+case publicar.call(artigo, "ana")
+in { ok: true, value: { published: } } then puts published  # => true
+end
+```
+
+## Turbo em três linhas
+
+```erb
+<%# app/views/articles/show.html.erb %>
+<%= turbo_stream_from @article %>
+<div id="comments"><%= render @article.comments %></div>
+```
+
+```ruby
+class Comment < ApplicationRecord
+  belongs_to :article
+  # cada comentário novo aparece na tela de quem está lendo, sem JavaScript seu
+  broadcasts_to :article, inserts_by: :append
+end
+```
+
+## Verificações para a CI
+
+```bash
+bin/rubocop
+bin/brakeman --no-pager    # falhas de segurança
+bin/importmap audit        # dependências JavaScript
+bundle exec bundler-audit check --update
+bin/rails test             # ou bundle exec rspec
+```
+
+## Referências
+
+- [Rails Guides](https://guides.rubyonrails.org/)
+- [Segurança no Rails](https://guides.rubyonrails.org/security.html)
+- [API do Rails](https://api.rubyonrails.org/)
+- [Hotwire](https://hotwired.dev/)
+- [strong_migrations](https://github.com/ankane/strong_migrations)
+- Veja também: [Alta demanda](../../../architectural-patterns/high-demand/high-demand.md), [Event Driven Ruby](../event-driven-ruby/event-driven-ruby.md), [Sinatra](sinatra.md)

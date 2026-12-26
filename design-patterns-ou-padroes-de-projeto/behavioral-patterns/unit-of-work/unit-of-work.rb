@@ -1,43 +1,39 @@
+# Registra as mudanças e grava todas de uma vez, desfazendo tudo se uma falhar.
 class UnitOfWork
   def initialize
-    @new_objects = []
-    @dirty_objects = []
-    @deleted_objects = []
+    @operations = []
   end
 
-  def register_new(obj)
-    @new_objects << obj
-  end
-
-  def register_dirty(obj)
-    @dirty_objects << obj
-  end
-
-  def register_deleted(obj)
-    @deleted_objects << obj
+  # Cada operação sabe se executar e se desfazer.
+  def register(undo:, &operation)
+    @operations << [operation, undo]
+    self
   end
 
   def commit
-    @new_objects.each(&:insert)
-    @dirty_objects.each(&:update)
-    @deleted_objects.each(&:delete)
+    done = []
+    @operations.each do |operation, undo|
+      operation.call
+      done << undo
+    end
+    true
+  rescue StandardError
+    done.reverse_each(&:call)
+    false
   end
 end
 
-# real example
-# app/services/user_registration_service.rb
+users = []
+profiles = []
 
-class UserRegistrationService
-  def self.call(user_params, profile_params)
-    uow = UnitOfWork.new
+ok = UnitOfWork.new
+               .register(undo: -> { users.pop }) { users << "Ana" }
+               .register(undo: -> { profiles.pop }) { profiles << "perfil da Ana" }
+               .commit
+p [ok, users, profiles] # [true, ["Ana"], ["perfil da Ana"]]
 
-    user = User.new(user_params)
-    profile = Profile.new(profile_params)
-
-    uow.register { user.save! }
-    uow.register { profile.user = user; profile.save! }
-    uow.register { AuditLog.create!(action: "UserCreated", data: user.to_json) }
-
-    uow.commit
-  end
-end
+ok = UnitOfWork.new
+               .register(undo: -> { users.pop }) { users << "Bia" }
+               .register(undo: -> {}) { raise "banco fora do ar" }
+               .commit
+p [ok, users] # [false, ["Ana"]]

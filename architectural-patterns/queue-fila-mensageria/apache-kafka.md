@@ -35,7 +35,14 @@ Apache Kafka é uma plataforma de streaming distribuído e de alta taxa de trans
 * **Ordem Garantida**: dentro de uma partição, a ordem das mensagens é preservada.
 * **Escalabilidade**: ao aumentar partições, é possível aumentar paralelismo e throughput.
 
-![Diagrama de tópico particionado com três partições distribuídas em dois brokers](diagram_topic_partitions.png)
+```text
+Tópico "pedidos" (3 partições, 2 réplicas)
+
+           Broker 1        Broker 2
+P0         líder           réplica       offsets: 0 1 2 3 4 ->
+P1         réplica         líder         offsets: 0 1 2 ->
+P2         líder           réplica       offsets: 0 1 2 3 ->
+```
 
 ### 2.3 Replicação e Controle de Líderes
 
@@ -44,10 +51,10 @@ Apache Kafka é uma plataforma de streaming distribuído e de alta taxa de trans
 * **Réplicas Follower**: seguem (replicam) o líder; se o líder falhar, um follower é promovido.
 * **Configuração**: fator de replicação (replication.factor) e ISR (in-sync replicas).
 
-### 2.4 Zookeeper (ou KRaft)
+### 2.4 KRaft (e o antigo ZooKeeper)
 
 * Históricamente, Kafka usava Apache ZooKeeper para coordenar o cluster: manter metadados, líder de partições, configurações de tópicos.
-* A partir do Kafka 2.8 (modo preview) e 3.x, está disponível o modo **KRaft** (Kafka Raft Metadata Mode), que elimina dependência de ZooKeeper, usando um Raft internal para metadados.
+* O **KRaft** guarda os metadados no próprio Kafka, com o algoritmo Raft. Surgiu em prévia na 2.8, ficou pronto para produção na 3.3 e, desde a **4.0 (março de 2025), é o único modo**: o ZooKeeper foi removido.
 
 ### 2.5 Producer (Produtor)
 
@@ -83,7 +90,7 @@ Apache Kafka é uma plataforma de streaming distribuído e de alta taxa de trans
   2. Broker grava no log (arquivo segmentado) e retorna confirmação conforme configuração de **acks**.
   3. Followers replicam esses segmentos.
 
-### 3.2 Lê Leitura via Page Cache
+### 3.2 Leitura via Page Cache
 
 * Consumidores leem de logs sequenciais; Kafka confia no **page cache** do sistema operacional.
 * Consumidor busca (fetch) lote de registros de uma partição a partir de um offset específico.
@@ -91,14 +98,14 @@ Apache Kafka é uma plataforma de streaming distribuído e de alta taxa de trans
 ### 3.3 Partitioners e Distribuição de Chaves
 
 * **Particionador por Chave**: padrão, hash da chave determina partição, garantindo que todos registros com mesma chave vão para mesma partição.
-* **Particionador Round-Robin**: sem chave, para balancear uniformemente.
+* **Sem chave**: o producer enche um lote numa partição e depois passa para outra (*sticky*), o que rende lotes maiores que o round-robin.
 * Aplicação deve escolher estratégia correta para requisitos de ordenação e distribuição de carga.
 
 ### 3.4 Gerenciamento de Offsets
 
 * Kafka mantém offsets por par (grupo de consumidor, partição).
 * **Commit Automático**: consumer auto.commit.interval.ms define frequência de commits.
-* **Commit Manual**: fábrica consumo síncrono, uso de commitSync() ou commitAsync() para maior controle.
+* **Commit Manual**: `commitSync()` espera a confirmação; `commitAsync()` não espera e não repete em caso de erro.
 
 ---
 
@@ -114,7 +121,7 @@ Apache Kafka é uma plataforma de streaming distribuído e de alta taxa de trans
 | `enable.auto.commit`                    | Se o consumidor deve auto-commitar offsets.                       | `false` para controle manual.                                                 |
 | `auto.offset.reset`                     | Quando não há offset inicial: `earliest` ou `latest`.             | `earliest` para ler desde início; `latest` para apenas novos dados.           |
 | `num.partitions`                        | Número de partições por tópico (definido ao criar tópico).        | Dépendendo do throughput esperado.                                            |
-| `replication.factor`                    | Número de réplicas por partição.                                  | Pelo menos 2 para tolerância a falhas.                                        |
+| `replication.factor`                    | Número de réplicas por partição.                                  | 3 em produção.                                                                |
 | `retention.ms`                          | Tempo de retenção de logs em milissegundos.                       | `604800000` (7 dias).                                                         |
 | `segment.ms` / `segment.bytes`          | Tamanho de segmentos de log (time/bytes).                         | Ajuste com base em volume de dados e I/O.                                     |
 | `min.insync.replicas`                   | Número mínimo de réplicas em sincronia para `acks=all` funcionar. | 2 em clusters de 3 réplicas (garante pelo menos 1 falha tolerável sem perda). |
@@ -125,47 +132,27 @@ Apache Kafka é uma plataforma de streaming distribuído e de alta taxa de trans
 
 ### 5.1 Requisitos
 
-* Java 8 ou superior.
+* Java 17 ou superior para o broker do Kafka 4.x (os clientes aceitam Java 11).
 * Sistema operacional Linux, macOS ou Windows.
 * Memória suficiente (min 2 GB para ambiente de dev).
 
-### 5.2 Baixar e Descompactar
+### 5.2 Subir um broker local (KRaft)
+
+Com Docker:
 
 ```bash
-wget https://downloads.apache.org/kafka/3.4.0/kafka_2.13-3.4.0.tgz
-tar -xzf kafka_2.13-3.4.0.tgz
-cd kafka_2.13-3.4.0
+docker run -d --name kafka -p 9092:9092 apache/kafka:latest
 ```
 
-### 5.3 Iniciar ZooKeeper (modo legado) ou KRaft
+Ou com o pacote baixado de <https://kafka.apache.org/downloads>:
 
-* **Modo Legado (com ZooKeeper)**:
+```bash
+KAFKA_CLUSTER_ID="$(bin/kafka-storage.sh random-uuid)"
+bin/kafka-storage.sh format --standalone -t "$KAFKA_CLUSTER_ID" -c config/server.properties
+bin/kafka-server-start.sh config/server.properties
+```
 
-  ```bash
-  bin/zookeeper-server-start.sh config/zookeeper.properties
-  ```
-* **Modo KRaft (Kafka Raft Metadata Mode, versão 2.8.0+ em prévia)**:
-
-  1. Iniciar broker em modo CTA (controller):
-
-     ```bash
-     KAFKA_KRAFT_BROKER_ID=1 bin/kafka-storage.sh format -t <UUID> -c config/kraft/server.properties
-     bin/kafka-server-start.sh config/kraft/server.properties
-     ```
-  2. (Opcional) Adicionar brokers adicionais.
-
-### 5.4 Iniciar Kafka Broker
-
-* **Modo Legado**:
-
-  ```bash
-  bin/kafka-server-start.sh config/server.properties
-  ```
-* **Modo KRaft**:
-
-  ```bash
-  bin/kafka-server-start.sh config/kraft/server.properties
-  ```
+> Tutoriais que pedem `zookeeper-server-start.sh` são de antes da versão 4.0.
 
 ---
 
@@ -178,7 +165,7 @@ bin/kafka-topics.sh --create \
   --topic meu-topico \
   --bootstrap-server localhost:9092 \
   --partitions 3 \
-  --replication-factor 2
+  --replication-factor 1   # um só broker local; em produção, 3
 ```
 
 ### 6.2 Listar Tópicos
@@ -306,7 +293,7 @@ public class SimpleConsumer {
 
 ## 10. Monitoramento e Observabilidade
 
-* **Métricas Internas**: JMX expos Kafka metrics (Bytes in/out, Request rate, ISR status, Consumer lag).
+* **Métricas Internas**: o Kafka expõe por JMX (Bytes in/out, Request rate, ISR status, Consumer lag).
 * **Ferramentas**:
 
   * **Prometheus + Grafana**: usar `kafka_exporter` para coletar métricas e criar dashboards.
@@ -319,9 +306,9 @@ public class SimpleConsumer {
 
 ## 11. Alta Disponibilidade e Tolerância a Falhas
 
-1. **Replicação de Partições**: defina `replication.factor ≥ 2` e `min.insync.replicas` para manter durabilidade em face de falhas de broker.
+1. **Replicação de Partições**: use `replication.factor=3`, `min.insync.replicas=2` e `acks=all` para manter durabilidade em face de falhas de broker.
 2. **Controle de Líder**: use `unclean.leader.election.enable=false` para evitar perda de dados ao eleger líderes não sincronizados.
-3. **Balanceamento de Partições**: use `kafka-reassign-partitions.sh` ou o recurso de auto-reambiente para redistribuir partições em novos brokers.
+3. **Balanceamento de Partições**: use `kafka-reassign-partitions.sh` ou o Cruise Control para redistribuir partições em novos brokers.
 4. **Backup de Logs**: armazene logs em discos redundantes, use snapshots de volumes ou backup de S3 para retenção de longo prazo.
 5. **Multi-Data Center**: configure replicação entre clusters (MirrorMaker 2) para disaster recovery.
 
@@ -361,7 +348,7 @@ public class SimpleConsumer {
 4. **Ajuste de `replica.fetch.max.bytes` e `fetch.max.bytes`**:
 
    * Ajuste para melhorar throughput de replicação e consumo.
-5. **Desfragmentação de Arquivos**:
+5. **Limpeza de segmentos**:
 
    * Use `log.retention.check.interval.ms` para remover automaticamente segmentos antigos, evitando sobrecarga de disco.
 
@@ -398,7 +385,7 @@ public class SimpleConsumer {
       .count(Materialized.as("click-counts"));
   ```
 
-### 15.2 Chang Data Capture (CDC) com Kafka Connect
+### 15.2 Change Data Capture (CDC) com Kafka Connect
 
 * Use **Debezium** para extrair alterações de bancos (MySQL, PostgreSQL) e publicar em tópicos Kafka.
 * Consumidores downstream podem aplicar mudanças em data warehouses ou caches.
@@ -446,7 +433,7 @@ public class SimpleConsumer {
 1. **Monitorar**: implemente coleta de métricas, crie dashboards e alertas para lag, uso de disco, throughput.
 2. **Planejar capacidade**: dimensionar número de brokers, partições e replicação conforme crescimento projetado.
 3. **Testar falhas**: simule falhas de brokers (testes de caos) para validar tolerância.
-4. **Manter Upgrade Regular**: siga versões LTS, teste upgrades em ambiente de staging.
+4. **Manter Upgrade Regular**: o Kafka não tem versão LTS; acompanhe os lançamentos e teste upgrades em ambiente de staging.
 5. **Documentar**: arquitetura de tópicos, retenção, políticas de replicação, processos de failover.
 
 ---
@@ -454,3 +441,64 @@ public class SimpleConsumer {
 ## 18. Conclusão
 
 Apache Kafka é a espinha dorsal de muitos sistemas de dados modernos, fornecendo pipelines de eventos em tempo real, alta escalabilidade e resiliência. Compreender sua arquitetura, configurações críticas e práticas avançadas é essencial para construir aplicações distribuídas de alto desempenho e confiáveis.
+
+---
+
+## Exemplo executável: partição, ordem e rebalanceamento
+
+```python run
+from collections import defaultdict
+from zlib import crc32
+
+def particao(chave, total):
+    return crc32(chave.encode()) % total   # o Kafka real usa murmur2
+
+log = defaultdict(list)
+eventos = [('ana', 'criado'), ('bia', 'criado'), ('ana', 'pago'), ('ana', 'enviado')]
+for chave, evento in eventos:
+    log[particao(chave, 3)].append((chave, evento))
+
+# Toda a história da Ana está em uma partição, na ordem certa
+print([e for k, e in log[particao('ana', 3)] if k == 'ana'])
+# => ['criado', 'pago', 'enviado']
+
+def distribuir(particoes, consumidores):
+    mapa = {c: [] for c in consumidores}
+    for p in range(particoes):
+        mapa[consumidores[p % len(consumidores)]].append(p)
+    return mapa
+
+print(distribuir(3, ['c1', 'c2']))              # => {'c1': [0, 2], 'c2': [1]}
+print(distribuir(3, ['c1', 'c2', 'c3', 'c4']))  # => {'c1': [0], 'c2': [1], 'c3': [2], 'c4': []}
+
+# Aumentar partições muda o destino das chaves
+mudou = sum(particao(f'k{i}', 3) != particao(f'k{i}', 4) for i in range(1000))
+print(mudou > 600)  # => True
+```
+
+Três lições: a ordem vale **por chave**; consumidores além do número de partições ficam **ociosos**; e aumentar as partições de um tópico em uso quebra a ordem por chave.
+
+## O que cada configuração garante
+
+| Objetivo | Producer | Broker/tópico | Consumer |
+| --- | --- | --- | --- |
+| Não perder | `acks=all`, idempotência ligada (padrão) | RF 3, `min.insync.replicas=2` | Commit **depois** de processar |
+| Não duplicar no Kafka | `transactional.id` | | `isolation.level=read_committed` |
+| Não duplicar no seu banco | | | Consumidor idempotente |
+
+O "exatamente uma vez" do Kafka vale para o caminho **Kafka → processamento → Kafka**. Ao escrever em outro sistema, a garantia volta a ser sua.
+
+## Armadilhas
+
+- **Processamento lento demais** entre dois `poll()`: passa de `max.poll.interval.ms` (5 minutos por padrão), o grupo tira o consumidor e a mensagem é refeita, em círculo. Reduza `max.poll.records`.
+- **Uma mensagem inválida trava a partição**: capture o erro, mande para um tópico de DLQ e siga.
+- **Chave com distribuição ruim**: um cliente gigante concentra tudo numa partição.
+- **Kafka para dez mensagens por minuto**: custo operacional sem retorno.
+
+## Referências
+
+- [Apache Kafka: documentação](https://kafka.apache.org/documentation/)
+- [Kafka 4.0: notas de lançamento](https://kafka.apache.org/blog#apache_kafka_400_release_announcement)
+- [Jay Kreps: The Log](https://web.archive.org/web/2024/https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying)
+- [Debezium (CDC)](https://debezium.io/documentation/)
+- Veja também: [Por que o Kafka é rápido](../../queues/kafka/kafka.md), [Mensageria](queue-fila-mensageria.md)

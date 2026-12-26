@@ -1,21 +1,20 @@
-# Antes de aplicar KISS
-class User
-  def initialize(age)
-    if age < 0
-      raise "Idade não pode ser negativa"
-    end
+# Antes de aplicar KISS: uma hierarquia inteira para uma regra de uma linha.
+module Before
+  class AgePolicy
+    def allowed?(_age) = raise(NotImplementedError)
+  end
 
-    @age = age
+  class AdultPolicy < AgePolicy
+    def allowed?(age) = age >= 18
+  end
+
+  class PolicyFactory
+    def self.build(kind) = { adult: AdultPolicy }.fetch(kind).new
   end
 end
 
 # Depois de aplicar KISS
-class User
-  def initialize(age)
-    @age = age
-  end
+def adult?(age) = age >= 18
 
-  def age_valid?
-    @age >= 0
-  end
-end
+p Before::PolicyFactory.build(:adult).allowed?(20) # true
+p adult?(20)                                       # true

@@ -10,13 +10,13 @@ Django é um framework web open source escrito em Python, criado para simplifica
 
 * **Admin auto-gerado**: interface administrativa pronta para uso.
 * **ORM poderoso**: abstração de banco de dados que permite escrever consultas em Python.
-* **Sistema de URLs**: roteamento flexível via expressões regulares ou path converters.
+* **Sistema de URLs**: roteamento com *path converters* (`<int:id>`) ou expressões regulares.
 * **Templates**: mecanismo de templates seguro e eficiente.
 * **Formulários**: geração de formulários HTML, validação, limpeza e exibição de erros.
 * **Autenticação embutida**: sistema de usuários, permissões e sessões.
 * **Boas práticas**: convenção sobre configuração, DRY e reuso de componentes.
 
-Versão mínima recomendada: Python 3.8+ e Django 3.x ou 4.x.
+Use uma versão com suporte. A 5.2 é LTS (correções até abril de 2028) e pede Python 3.10 ou mais novo. Veja o [calendário](https://www.djangoproject.com/download/#supported-versions).
 
 ---
 
@@ -26,8 +26,8 @@ Versão mínima recomendada: Python 3.8+ e Django 3.x ou 4.x.
 
 ```bash
 python3 -m venv venv
-env/bin/activate      # Linux/macOS
-venv\\Scripts\\activate  # Windows
+source venv/bin/activate   # Linux/macOS
+venv\Scripts\activate      # Windows
 ```
 
 ### 2.2 Instalação do Django
@@ -116,7 +116,7 @@ DATABASES = {
         'ENGINE': 'django.db.backends.postgresql',
         'NAME': 'mydb',
         'USER': 'myuser',
-        'PASSWORD': 'mypassword',
+        'PASSWORD': os.environ['DB_PASSWORD'],
         'HOST': 'localhost',
         'PORT': '5432',
     }
@@ -142,7 +142,8 @@ TEMPLATES = [
 
 ```python
 STATIC_URL = '/static/'
-STATICFILES_DIRS = [BASE_DIR / 'static']  # diretório global de estáticos
+STATICFILES_DIRS = [BASE_DIR / 'static']  # de onde vêm
+STATIC_ROOT = BASE_DIR / 'staticfiles'    # para onde o collectstatic copia
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'  # arquivos enviados pelos usuários
@@ -151,7 +152,7 @@ MEDIA_ROOT = BASE_DIR / 'media'  # arquivos enviados pelos usuários
 ### 4.4 Configurações de Segurança
 
 ```python
-SECRET_KEY = 'gerar-chave-segura-aqui'
+SECRET_KEY = os.environ['DJANGO_SECRET_KEY']
 DEBUG = False  # sempre False em produção
 ALLOWED_HOSTS = ['example.com', 'www.example.com']
 ```
@@ -227,7 +228,9 @@ post.delete()
 
 ```python
 # Filtros complexos
+from datetime import timedelta
 from django.db.models import Q, Count
+from django.utils import timezone
 
 # Posts publicados no último mês
 recent_posts = Post.objects.filter(
@@ -321,10 +324,11 @@ class PostDetailView(DetailView):
 ```python
 # blog/urls.py
 from django.urls import path
-from .views import post_list, post_detail, PostListView, PostDetailView
+from .views import post_list, post_create, post_detail, PostListView, PostDetailView
 
 urlpatterns = [
     path('', post_list, name='post_list'),         # FBV
+    path('novo/', post_create, name='post_create'),  # antes do <slug>, senão vira slug
     path('<slug:slug>/', post_detail, name='post_detail'),  # FBV
     # ou CBV:
     # path('', PostListView.as_view(), name='post_list'),
@@ -363,6 +367,7 @@ myproject/
 ### 8.2 Exemplo de Template Base
 
 ```html
+{% load static %}
 <!-- templates/base.html -->
 <!DOCTYPE html>
 <html lang="pt-br">
@@ -435,7 +440,8 @@ class PostForm(forms.ModelForm):
 
     def clean_slug(self):
         slug = self.cleaned_data['slug']
-        if Post.objects.filter(slug=slug).exists():
+        # exclude: sem ele, editar um post acusaria o próprio slug
+        if Post.objects.filter(slug=slug).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Slug já existe.")
         return slug
 ```
@@ -444,9 +450,11 @@ class PostForm(forms.ModelForm):
 
 ```python
 # blog/views.py
-from django.shortcuts import redirect
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect, render
 from .forms import PostForm
 
+@login_required
 def post_create(request):
     if request.method == 'POST':
         form = PostForm(request.POST)
@@ -480,7 +488,7 @@ def post_create(request):
 
 ## 10. Middleware e Context Processors
 
-### 10.1 Creando Middleware Personalizado
+### 10.1 Criando Middleware Personalizado
 
 ```python
 # myproject/middleware.py
@@ -574,7 +582,7 @@ user.groups.add(editors)
 
 ```python
 from django.contrib.auth import authenticate, login, logout
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 
 def user_login(request):
     if request.method == 'POST':
@@ -624,7 +632,6 @@ def test_author_str():
 
 # blog/tests/test_views.py
 from django.urls import reverse
-from rest_framework.test import APIClient  # se usar DRF
 
 @pytest.mark.django_db
 def test_post_list_view(client):
@@ -656,7 +663,7 @@ server {
 
     location = /favicon.ico { access_log off; log_not_found off; }
     location /static/ {
-        root /path/to/myproject;  # contém /static/
+        alias /path/to/myproject/staticfiles/;  # STATIC_ROOT
     }
     location /media/ {
         root /path/to/myproject;  # contém /media/
@@ -680,6 +687,8 @@ SECURE_SSL_REDIRECT = True
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 X_FRAME_OPTIONS = 'DENY'
+SECURE_HSTS_SECONDS = 3600  # aumente aos poucos, até 1 ano
+CSRF_TRUSTED_ORIGINS = ['https://example.com']
 ```
 
 ### 13.4 Variáveis de Ambiente e Configuração
@@ -708,7 +717,7 @@ DATABASES = { 'default': env.db() }
 6. **Use WhiteNoise ou CDN** para servir arquivos estáticos em produção.
 7. **Implemente caching** (Redis, Memcached) para otimizar desempenho.
 8. **Proteja endpoints** com CSRF tokens e permissões adequadas.
-9. **Documente a API** utilizando DRF e Swagger (drf-yasg) se estiver usando Django REST Framework.
+9. **Documente a API** com DRF e OpenAPI (`drf-spectacular`) se estiver usando Django REST Framework.
 10. **Teste e monitore**: configure Sentry, New Relic ou outras ferramentas para acompanhar erros e desempenho.
 
 ---
@@ -716,3 +725,153 @@ DATABASES = { 'default': env.db() }
 ## 15. Conclusão
 
 Django é um framework robusto e maduro, adequado para aplicações web de pequeno ao grande porte. Com recursos nativos para administração, ORM, roteamento, autenticação e segurança, permite entregar aplicações com rapidez e seguir boas práticas de desenvolvimento. Este guia cobertura desde conceitos básicos até tópicos avançados, fornecendo base sólida para criar e manter aplicações em Django.
+
+---
+
+> **Sobre o modelo de usuário**: num projeto novo, crie o seu antes da primeira migração, mesmo vazio (`class User(AbstractUser): pass` e `AUTH_USER_MODEL = 'contas.User'`). Trocar depois é trabalhoso. Refira-se a ele por `get_user_model()`.
+
+> **Login e logout prontos**: `path('contas/', include('django.contrib.auth.urls'))` já traz login, logout e recuperação de senha. Um logout escrito à mão deve aceitar só `POST` (`@require_POST`); com `GET`, qualquer site consegue deslogar a pessoa com uma imagem.
+
+## O problema N+1
+
+Um arquivo só, que roda com `python n_mais_1.py`:
+
+```python
+import django
+from django.conf import settings
+
+settings.configure(
+    DEBUG=True,  # necessário para connection.queries
+    INSTALLED_APPS=[],
+    DATABASES={'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': ':memory:'}},
+)
+django.setup()
+
+from django.db import connection, models, reset_queries
+
+
+class Author(models.Model):
+    name = models.CharField(max_length=100)
+
+    class Meta:
+        app_label = 'demo'
+
+
+class Post(models.Model):
+    title = models.CharField(max_length=200)
+    author = models.ForeignKey(Author, on_delete=models.CASCADE, related_name='posts')
+
+    class Meta:
+        app_label = 'demo'
+
+
+with connection.schema_editor() as editor:
+    editor.create_model(Author)
+    editor.create_model(Post)
+
+for i in range(10):
+    Post.objects.create(title=f'p{i}', author=Author.objects.create(name=f'a{i}'))
+
+
+def contar(consulta, ler):
+    reset_queries()
+    for item in consulta:
+        ler(item)
+    return len(connection.queries)
+
+
+print(contar(Post.objects.all(), lambda p: p.author.name))                           # 11
+print(contar(Post.objects.select_related('author'), lambda p: p.author.name))        # 1
+print(contar(Author.objects.prefetch_related('posts'), lambda a: list(a.posts.all())))  # 2
+```
+
+- `select_related`: `JOIN`, para ForeignKey e OneToOne.
+- `prefetch_related`: segunda consulta com `IN`, para o lado "muitos".
+- No dia a dia, a **django-debug-toolbar** mostra as consultas de cada página. Em teste, use `assertNumQueries`.
+
+## Atualizar sem perder escrita
+
+```python
+from django.db import transaction
+from django.db.models import F
+
+# Ruim: duas requisições leem 10 e as duas gravam 11
+post.views += 1
+post.save()
+
+# Bom: o banco faz a soma
+Post.objects.filter(pk=post.pk).update(views=F('views') + 1)
+
+# Regra que depende do valor lido: trave a linha
+with transaction.atomic():
+    conta = Conta.objects.select_for_update().get(pk=pk)
+    if conta.saldo < valor:
+        raise SaldoInsuficiente
+    conta.saldo -= valor
+    conta.save(update_fields=['saldo'])
+    transaction.on_commit(lambda: enviar_recibo.delay(conta.pk))  # só depois do commit
+```
+
+## Permissão por objeto
+
+`@login_required` diz que há alguém logado, não que o post é **dele**:
+
+```python
+@login_required
+def post_edit(request, slug):
+    # Filtrar pelo dono: o post de outra pessoa responde 404
+    post = get_object_or_404(Post, slug=slug, author__email=request.user.email)
+    ...
+```
+
+## API com Django REST Framework
+
+```python
+from rest_framework import permissions, serializers, viewsets
+from rest_framework.routers import DefaultRouter
+
+
+class PostSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Post
+        fields = ['id', 'title', 'slug', 'content', 'created_at']  # nunca '__all__'
+        read_only_fields = ['created_at']
+
+
+class PostViewSet(viewsets.ModelViewSet):
+    queryset = Post.objects.filter(published=True).select_related('author')
+    serializer_class = PostSerializer
+    permission_classes = [permissions.DjangoModelPermissionsOrAnonReadOnly]
+
+
+router = DefaultRouter()
+router.register('posts', PostViewSet)
+# urlpatterns += [path('api/', include(router.urls))]
+```
+
+`'__all__'` publica qualquer campo que alguém acrescentar ao model no futuro.
+
+## Antes de publicar
+
+```bash
+python manage.py check --deploy          # aponta configuração insegura
+python manage.py makemigrations --check  # falha se faltar migração
+python manage.py collectstatic --noinput
+python manage.py migrate
+```
+
+## Armadilhas
+
+- **`null=True` em `CharField`**: cria dois "vazios" (`NULL` e `''`). Use `blank=True`.
+- **`queryset` avaliado duas vezes**: `if posts:` seguido de `for` numa consulta nova. Guarde numa variável e use `.exists()` só quando não for percorrer.
+- **`datetime.now()`** com `USE_TZ`: use `timezone.now()`.
+- **Signals para regra de negócio**: o efeito fica invisível. Prefira uma função chamada explicitamente.
+- **`mark_safe` e `|safe`** com texto de usuário: abrem XSS.
+
+## Referências
+
+- [Django: documentação](https://docs.djangoproject.com/pt-br/)
+- [Otimização de acesso ao banco](https://docs.djangoproject.com/en/stable/topics/db/optimization/)
+- [Checklist de deploy](https://docs.djangoproject.com/en/stable/howto/deployment/checklist/)
+- [Django REST Framework](https://www.django-rest-framework.org/)
+- Veja também: [FastAPI](../fast-api/fastapi.md), [Flask](../flask/flask.md), [PostgreSQL](../../../database/postgres/postgres.md)

@@ -17,7 +17,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
     * **Linguagens**: C#, F#, Visual Basic (VB).
     * **ASP.NET Core**: framework web para APIs, sites MVC, Razor Pages.
     * **Entity Framework Core**: ORM para acesso a bancos relacionais.
-    * **Xamarin / MAUI**: desenvolvimento mobile e desktop multiplataforma.
+    * **.NET MAUI**: mobile e desktop. O Xamarin, seu antecessor, saiu de suporte em 2024.
 
 * **Edições**:
 
@@ -31,7 +31,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
 
 ### 2.1 .NET SDK
 
-* **Download**: acesse [https://dotnet.microsoft.com/download](https://dotnet.microsoft.com/download) para obter o SDK mais recente (e.g., .NET 6, .NET 7).
+* **Download**: acesse [https://dotnet.microsoft.com/download](https://dotnet.microsoft.com/download) para obter o SDK mais recente (o .NET 10, de novembro de 2025, é LTS. Versões pares são LTS, com 3 anos de suporte).
 * **Instalação** (Windows, Linux, macOS): siga instruções específicas para cada sistema.
 * **Verificar instalação**:
 
@@ -55,8 +55,8 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
 
 ### 2.3 IDEs e Editores
 
-* **Visual Studio 2022 (Windows/macOS)**: IDE completo com designers, depuração, profiling.
-* **Visual Studio Code**: editor leve, extensões C# (OmniSharp), debugging, IntelliSense.
+* **Visual Studio (Windows)**; a versão para macOS foi encerrada em 2024: IDE completo com designers, depuração, profiling.
+* **Visual Studio Code**: editor leve, extensão C# Dev Kit, debugging, IntelliSense.
 * **JetBrains Rider**: IDE cross-platform, suportando .NET e Unity.
 * **dotnet watch**: ferramenta CLI para recompilar/reiniciar automaticamente.
 
@@ -73,7 +73,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
   var numero = 42;
   ```
 * **Nullable Reference Types** (`string?` vs `string`): ajuda a evitar NullReferenceException.
-* **Record Types** (C# 9+): classes imutáveis com suporte a igualdade por valor.
+* **Record Types** (C# 9+): tipos com igualdade por valor; a forma curta cria propriedades `init`.
 
   ```csharp
   public record Pessoa(string Nome, int Idade);
@@ -116,7 +116,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
   ```csharp
   public async Task<string> GetDataAsync(string url)
   {
-      using var http = new HttpClient();
+      // http vem do construtor (IHttpClientFactory). Criar um por chamada esgota as portas
       var response = await http.GetAsync(url);
       return await response.Content.ReadAsStringAsync();
   }
@@ -210,7 +210,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
   ├── Properties/      # launchSettings.json
   ├── appsettings.json # configurações gerais (ex.: ConnectionStrings)
   ├── Program.cs       # ponto de entrada, configuração de host
-  └── Startup.cs       # configuração de serviços e pipeline HTTP
+  └── (Startup.cs)     # só em projetos anteriores ao .NET 6
   ```
 
 ### 4.2 Configuração de Startup
@@ -289,7 +289,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] ClienteDto dto)
     {
-      if (!ModelState.IsValid) return BadRequest(ModelState);
+      // [ApiController] já responde 400 se o modelo for inválido
       var criado = await _service.CriarAsync(dto);
       return CreatedAtAction(nameof(GetById), new { id = criado.Id }, criado);
     }
@@ -335,9 +335,9 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
 
     public async Task InvokeAsync(HttpContext context)
     {
-      _logger.LogInformation($"Request: {context.Request.Method} {context.Request.Path}");
+      _logger.LogInformation("Request: {Method} {Path}", context.Request.Method, context.Request.Path);
       await _next(context);
-      _logger.LogInformation($"Response: {context.Response.StatusCode}");
+      _logger.LogInformation("Response: {StatusCode}", context.Response.StatusCode);
     }
   }
   ```
@@ -645,7 +645,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
 
 * **Helpers / Fixtures**:
 
-  * **DatabaseFixture**: configura contexto em memória (InMemoryDatabase) para testes.
+  * **DatabaseFixture**: contexto em memória. A Microsoft desaconselha o `InMemoryDatabase` para testar consultas, porque ele ignora chaves e SQL; prefira SQLite em memória ou o banco real com Testcontainers.
 
   ```csharp
   public class DatabaseFixture : IDisposable
@@ -721,7 +721,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
   ```
 
   ```csharp
-  var key = Encoding.ASCII.GetBytes(Configuration["Jwt:Secret"]);
+  var key = Encoding.UTF8.GetBytes(Configuration["Jwt:Secret"]);
   services.AddAuthentication(options =>
   {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -755,7 +755,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
     public string GenerateJwtToken(Usuario user)
     {
       var tokenHandler = new JwtSecurityTokenHandler();
-      var key = Encoding.ASCII.GetBytes(_config["Jwt:Secret"]);
+      var key = Encoding.UTF8.GetBytes(_config["Jwt:Secret"]);
       var tokenDescriptor = new SecurityTokenDescriptor
       {
         Subject = new ClaimsIdentity(new[]
@@ -774,7 +774,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
   }
   ```
 
-### 8.2 Políticas de Autorização (
+### 8.2 Políticas de Autorização
 
 * **Autorizar por Role**:
 
@@ -842,7 +842,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
 * **Configuração** em `Program.cs`:
 
   ```csharp
-  builder.Services.AddApplicationInsightsTelemetry(Configuration["APPINSIGHTS_CONNECTIONSTRING"]);
+  builder.Services.AddApplicationInsightsTelemetry(); // lê APPLICATIONINSIGHTS_CONNECTION_STRING
   ```
 * Coleta automática de métricas (requests, dependências, exceções).
 
@@ -876,7 +876,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
   ```bash
   dotnet publish -c Release -o ./publish
   ```
-* **OPções**:
+* **Opções**:
 
   * `--self-contained` para gerar executável standalone.
   * `-r <runtime>` para publicar para runtime específico (ex.: `win-x64`, `linux-arm64`).
@@ -886,11 +886,11 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
 * **Dockerfile Básico**:
 
   ```dockerfile
-  FROM mcr.microsoft.com/dotnet/aspnet:7.0 AS base
+  FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
   WORKDIR /app
-  EXPOSE 80
+  EXPOSE 8080
 
-  FROM mcr.microsoft.com/dotnet/sdk:7.0 AS build
+  FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
   WORKDIR /src
   COPY ["MinhaApi/MinhaApi.csproj", "MinhaApi/"]
   RUN dotnet restore "MinhaApi/MinhaApi.csproj"
@@ -910,7 +910,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
 
   ```bash
   docker build -t minhaapi:latest .
-  docker run -d -p 8080:80 minhaapi:latest
+  docker run -d -p 8080:8080 minhaapi:latest
   ```
 
 ### 10.3 Deploy em Azure App Service
@@ -921,7 +921,7 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
   az login
   az group create --name MeuResourceGroup --location "EastUS"
   az appservice plan create --name MeuPlano --resource-group MeuResourceGroup --sku B1 --is-linux
-  az webapp create --resource-group MeuResourceGroup --plan MeuPlano --name MinhaApiApp --runtime "DOTNET|7.0"
+  az webapp create --resource-group MeuResourceGroup --plan MeuPlano --name MinhaApiApp --runtime "DOTNETCORE:10.0"
   ```
 * **Deploy via ZIP ou Git**:
 
@@ -946,11 +946,11 @@ Este guia aborda, em nível avançado, o ecossistema **.NET** da Microsoft, cobr
     build_and_deploy:
       runs-on: ubuntu-latest
       steps:
-        - uses: actions/checkout@v3
+        - uses: actions/checkout@v7
         - name: Setup .NET
-          uses: actions/setup-dotnet@v3
+          uses: actions/setup-dotnet@v5
           with:
-            dotnet-version: '7.0.x'
+            dotnet-version: '10.0.x'
         - name: Restore dependencies
           run: dotnet restore
         - name: Build
@@ -981,7 +981,7 @@ builder.Services.AddCors(options =>
 {
   options.AddPolicy("CorsPolicy", policy =>
   {
-    policy.AllowAnyOrigin()
+    policy.WithOrigins("https://app.exemplo.com") // liste as origens
           .AllowAnyMethod()
           .AllowAnyHeader();
   });
@@ -993,7 +993,7 @@ app.UseCors("CorsPolicy");
 5. **Proteção contra CSRF**: em APIs REST, usar tokens JWT; em MVC, usar `ValidateAntiForgeryToken`.
 6. **Proteção contra SQL Injection**: usar parâmetros em queries, evitar string concatenation.
 7. **Proteção contra XSS e CORS**: validar e sanitizar dados, definir corretamente cabeçalhos de segurança.
-8. **Rate Limiting**: usar `AspNetCoreRateLimit` ou middleware customizado.
+8. **Rate Limiting**: embutido desde o .NET 7 (`AddRateLimiter`, `UseRateLimiter`).
 9. **Log e Monitoramento**: não logar informações sensíveis (senhas, tokens).
 10. **Atualizar Dependências**: use `dotnet outdated` ou ferramentas de scanning de vulnerabilidades (OSSIndex).
 
@@ -1036,7 +1036,7 @@ app.UseCors("CorsPolicy");
 * **Trimming**: remove código não utilizado (Linker):
 
   ```bash
-  dotnet publish -c Release -p:PublishTrimmed=true -p:TrimMode=Link
+  dotnet publish -c Release -p:PublishTrimmed=true -p:TrimMode=full
   ```
 
 ### 12.3 Pool de Conexões
@@ -1045,7 +1045,7 @@ app.UseCors("CorsPolicy");
 
   ```json
   "ConnectionStrings": {
-    "Default": "Server=.;Database=MinhaDb;User Id=sa;Password=senha;Max Pool Size=100;"
+    "Default": "Server=.;Database=MinhaDb;User Id=app;Password=<vem de um segredo>;Max Pool Size=100;"
   }
   ```
 
@@ -1067,20 +1067,20 @@ app.UseCors("CorsPolicy");
 ```csharp
 builder.Services.AddHealthChecks()
   .AddDbContextCheck<AppDbContext>()
-  .AddUrlGroup(new Uri("https://google.com"), name: "google");
+  .AddUrlGroup(new Uri("https://api.parceiro.com/health"), name: "parceiro");
 app.MapHealthChecks("/health");
 ```
 
 5. **Configurar Logging Estruturado**: usar `Serilog` ou `NLog` para logs estruturados em JSON.
 6. **Manter Configurações por Ambiente**: `appsettings.Development.json`, `appsettings.Production.json`, variáveis de ambiente.
 7. **Versionamento de API**: usar `AddApiVersioning` e rotas versionadas (`api/v1/clients` vs `api/v2/clients`).
-8. **Documentar API**: usar `Swashbuckle.AspNetCore` (Swagger) para gerar docs interativos.
+8. **Documentar API**: `AddOpenApi()` e `MapOpenApi()` vêm embutidos desde o .NET 9. O `Swashbuckle.AspNetCore` saiu do template, mas continua disponível:
 
 ```csharp
 builder.Services.AddSwaggerGen(c =>
 {
   c.SwaggerDoc("v1", new OpenApiInfo { Title = "Minha API", Version = "v1" });
-  var xmlFile = "$\{Assembly.GetExecutingAssembly().GetName().Name}.xml";
+  var xmlFile = $"{Assembly.GetExecutingAssembly().GetName().Name}.xml";
   var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
   c.IncludeXmlComments(xmlPath);
 });
@@ -1095,7 +1095,7 @@ app.UseSwaggerUI(c => { c.SwaggerEndpoint("/swagger/v1/swagger.json", "Minha API
 
 ## 14. Recursos e Comunidade
 
-* **Documentação Oficial**: [https://docs.microsoft.com/dotnet](https://docs.microsoft.com/dotnet)
+* **Documentação Oficial**: [https://learn.microsoft.com/pt-br/dotnet/](https://learn.microsoft.com/pt-br/dotnet/)
 * **Repositório GitHub**: [https://github.com/dotnet](https://github.com/dotnet)
 * **Pacotes NuGet**: [https://www.nuget.org](https://www.nuget.org)
 * **Comunidade**: StackOverflow, GitHub Discussions, Reddit (/r/dotnet), Microsoft Q\&A
@@ -1106,3 +1106,139 @@ app.UseSwaggerUI(c => { c.SwaggerEndpoint("/swagger/v1/swagger.json", "Minha API
 ## 15. Conclusão
 
 O ecossistema .NET oferece um conjunto robusto de ferramentas, bibliotecas e frameworks para construir aplicações modernas, escaláveis e seguras. Com C#, ASP.NET Core e EF Core, é possível desenvolver desde microserviços e APIs até aplicações web completas e multiplataforma. Seguindo boas práticas, design patterns e utilizando as ferramentas de diagnóstico e testes, você garantirá qualidade, performance e manutenibilidade às suas soluções.
+
+---
+
+> **MediatR e AutoMapper** passaram a ter licença comercial em 2025. Confira se o seu uso se enquadra na versão gratuita. Muitas vezes um método `ToDto()` e uma classe por caso de uso resolvem sem biblioteca.
+
+## C# moderno em um programa
+
+```csharp
+// Program.cs de um projeto console. No .NET 10 também roda sozinho: dotnet run moderno.cs
+using System.Globalization;
+
+Forma[] formas = [new Circulo(1), new Retangulo(2, 3), new Retangulo(2, 2)];
+
+foreach (var f in formas)
+    Console.WriteLine($"{Descrever(f)}: {Area(f).ToString("F2", CultureInfo.InvariantCulture)}");
+// círculo: 3.14
+// retângulo: 6.00
+// quadrado: 4.00
+
+var a = new Retangulo(2, 3);
+Console.WriteLine(a == new Retangulo(2, 3)); // True: record compara por valor
+Console.WriteLine(a with { Largura = 5 });   // Retangulo { Largura = 5, Altura = 3 }
+
+static double Area(Forma f) => f switch
+{
+    Circulo(var r) => Math.PI * r * r,
+    Retangulo(var l, var h) => l * h,
+    _ => throw new ArgumentOutOfRangeException(nameof(f)),
+};
+
+static string Descrever(Forma f) => f switch
+{
+    Circulo => "círculo",
+    Retangulo { Largura: var l, Altura: var h } when l == h => "quadrado",
+    Retangulo => "retângulo",
+    _ => "desconhecida",
+};
+
+abstract record Forma;
+record Circulo(double Raio) : Forma;
+record Retangulo(double Largura, double Altura) : Forma;
+```
+
+## API mínima completa
+
+```csharp
+// Program.cs: só o SDK Web, sem pacote externo
+using System.Collections.Concurrent;
+
+var app = WebApplication.CreateBuilder(args).Build();
+var notas = new ConcurrentDictionary<int, Nota>();
+var proximo = 0;
+
+var grupo = app.MapGroup("/notas");
+
+grupo.MapPost("/", (NotaEntrada entrada) =>
+{
+    if (string.IsNullOrWhiteSpace(entrada.Texto))
+        return Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["texto"] = ["obrigatório"],
+        });
+    var nota = new Nota(Interlocked.Increment(ref proximo), entrada.Texto.Trim());
+    notas[nota.Id] = nota;
+    return Results.Created($"/notas/{nota.Id}", nota);
+});
+
+grupo.MapGet("/{id:int}", (int id) =>
+    notas.TryGetValue(id, out var nota) ? Results.Ok(nota) : Results.NotFound());
+
+app.Run();
+
+record NotaEntrada(string? Texto);
+record Nota(int Id, string Texto);
+```
+
+## Async sem susto
+
+```csharp
+// Em paralelo: o tempo da mais lenta, não a soma
+var usuario = ObterUsuarioAsync(id, ct);
+var pedidos = ObterPedidosAsync(id, ct);
+await Task.WhenAll(usuario, pedidos);
+
+// Receba e repasse o CancellationToken: se o cliente desistir, o trabalho para
+[HttpGet]
+public Task<List<ClienteDto>> GetAll(CancellationToken ct) =>
+    _db.Clientes.AsNoTracking()
+       .Select(c => new ClienteDto(c.Id, c.Nome))
+       .ToListAsync(ct);
+```
+
+- `.Result` e `.Wait()` bloqueiam a thread e podem travar tudo. Use `await` até o topo.
+- `async void` só em tratador de evento: a exceção derruba o processo.
+- O `DbContext` **não** aceita duas consultas ao mesmo tempo.
+
+## EF Core: o que mais custa caro
+
+| Problema | Sinal | Solução |
+| --- | --- | --- |
+| N+1 | Uma consulta por item da lista | `Include` ou, melhor, `Select` só do necessário |
+| Explosão cartesiana | Vários `Include` de coleção | `AsSplitQuery()` |
+| Rastreio à toa | Tela só de leitura | `AsNoTracking()` |
+| Carregar para atualizar mil linhas | Laço com `SaveChanges` | `ExecuteUpdateAsync()` |
+| Filtro em memória | `ToList()` antes do `Where` | Inverta a ordem |
+
+SQL com parâmetro seguro: `FromSql($"SELECT * FROM Clientes WHERE Nome = {nome}")`. A interpolação vira parâmetro. Já `FromSqlRaw` com `$"..."` **não** protege.
+
+## Tempo de vida na injeção de dependência
+
+Um *singleton* que recebe um *scoped* (como o `DbContext`) o segura para sempre: dados velhos e erro de concorrência. Num serviço de fundo, crie um escopo:
+
+```csharp
+public class LimpezaService(IServiceScopeFactory scopes) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromHours(1));
+        while (await timer.WaitForNextTickAsync(ct))
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Sessoes.Where(s => s.ExpiraEm < DateTime.UtcNow).ExecuteDeleteAsync(ct);
+        }
+    }
+}
+```
+
+## Referências
+
+- [C#: documentação](https://learn.microsoft.com/pt-br/dotnet/csharp/)
+- [ASP.NET Core](https://learn.microsoft.com/pt-br/aspnet/core/)
+- [EF Core: consultas eficientes](https://learn.microsoft.com/pt-br/ef/core/performance/efficient-querying)
+- [Política de suporte do .NET](https://dotnet.microsoft.com/pt-br/platform/support/policy/dotnet-core)
+- [David Fowler: orientação sobre async](https://github.com/davidfowl/AspNetCoreDiagnosticScenarios/blob/master/AsyncGuidance.md)
+- Veja também: [Design patterns](../../design-patterns-ou-padroes-de-projeto/design-patterns.md), [Back-end](../back-end.md)

@@ -20,7 +20,7 @@ def astar(start, goal)
     end
     dist
   }
-  neighbors = ->(state) {
+  neighbors = ->(state, &visit) {
     i = state.index(0)
     x, y = i.divmod(3)
     [[1,0],[-1,0],[0,1],[0,-1]].each do |dx,dy|
@@ -29,7 +29,7 @@ def astar(start, goal)
         ni = nx*3+ny
         new_st = state.dup
         new_st[i], new_st[ni] = new_st[ni], new_st[i]
-        yield new_st
+        visit.call(new_st)
       end
     end
   }

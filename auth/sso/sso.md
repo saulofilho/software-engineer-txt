@@ -40,7 +40,7 @@ Este guia aborda, em nível avançado, o **SSO (Single Sign‑On)**: conceitos, 
 ### 3.2 OAuth2 + OpenID Connect
 
 * **OIDC** adiciona autenticação ao OAuth2.
-* **Authorization Code Flow** (com PKCE em SPAs): recomendado para SSO moderno.
+* **Authorization Code Flow** (com PKCE em SPAs): recomendado para SSO moderno.
 * **JWT ID Token** carrega claims de identidade.
 
 ### 3.3 Kerberos (SPNEGO)
@@ -83,7 +83,7 @@ Este guia aborda, em nível avançado, o **SSO (Single Sign‑On)**: conceitos, 
   ```
 * **Configurar Realm, Clients, Mappers** no console admin.
 
-### 5.2 Okta / Auth0 / Azure AD
+### 5.2 Okta / Auth0 / Microsoft Entra ID
 
 * Serviços SaaS com suporte SAML, OIDC.
 * Configuração via dashboards para aplicativos (SP/RP).
@@ -98,13 +98,15 @@ Este guia aborda, em nível avançado, o **SSO (Single Sign‑On)**: conceitos, 
 #### SAML
 
 ```java
+@Configuration
 @EnableWebSecurity
-public class SecurityConfig extends WebSecurityConfigurerAdapter {
-  @Override
-  protected void configure(HttpSecurity http) throws Exception {
+public class SecurityConfig {
+  @Bean
+  SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
     http
-      .authorizeRequests(a -> a.anyRequest().authenticated())
-      .saml2Login();
+      .authorizeHttpRequests(a -> a.anyRequest().authenticated())
+      .saml2Login(Customizer.withDefaults());
+    return http.build();
   }
 }
 ```
@@ -113,16 +115,19 @@ public class SecurityConfig extends WebSecurityConfigurerAdapter {
 
 ```java
 @Configuration
+@EnableWebSecurity
 public class SecurityConfig {
   @Bean
-  SecurityFilterChain springSecurityFilterChain(HttpSecurity http) throws Exception {
+  SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
     http
-      .authorizeRequests(a -> a.anyRequest().authenticated())
-      .oauth2Login();
+      .authorizeHttpRequests(a -> a.anyRequest().authenticated())
+      .oauth2Login(Customizer.withDefaults());
     return http.build();
   }
 }
 ```
+
+> `WebSecurityConfigurerAdapter` e `authorizeRequests`, comuns em tutoriais antigos, foram substituídos por `SecurityFilterChain` e `authorizeHttpRequests`.
 
 ### 6.2 .NET (ASP.NET Core)
 
@@ -141,20 +146,28 @@ app.UseAuthorization();
 ### 6.3 Node.js (Passport.js)
 
 ```js
+// npm install passport @node-saml/passport-saml
+const fs = require('node:fs');
 const passport = require('passport');
-const SamlStrategy = require('passport-saml').Strategy;
-passport.use(new SamlStrategy({
-  path: '/login/callback',
-  entryPoint: 'https://idp.example.com/sso',
-  issuer: 'my-app-issuer',
-  cert: fs.readFileSync('idp-public.cert', 'utf-8'),
-}, (profile, done) => done(null, profile)));
+const { Strategy: SamlStrategy } = require('@node-saml/passport-saml');
+
+passport.use(new SamlStrategy(
+  {
+    callbackUrl: 'https://app.example.com/login/callback',
+    entryPoint: 'https://idp.example.com/sso',
+    issuer: 'my-app-issuer',
+    idpCert: fs.readFileSync('idp-public.cert', 'utf-8'),
+    wantAssertionsSigned: true,
+  },
+  (profile, done) => done(null, profile), // login
+  (profile, done) => done(null, profile), // logout
+));
 ```
 
-### 6.4 JavaScript SPA (OIDC-client)
+### 6.4 JavaScript SPA (oidc-client-ts)
 
 ```js
-import { UserManager } from 'oidc-client';
+import { UserManager } from 'oidc-client-ts';
 const mgr = new UserManager({
   authority: 'https://idp/', client_id: 'spa', redirect_uri: 'https://app/callback', response_type: 'code', scope: 'openid profile'
 });
@@ -195,3 +208,55 @@ mgr.signinRedirect();
 ## 10. Conclusão
 
 SSO melhora a experiência do usuário e consolida políticas de segurança em aplicações federadas. Dominar protocolos como SAML, OIDC e Kerberos e suas implementações garante integrações seguras e escaláveis em ambientes corporativos.
+
+---
+
+## Exemplo executável: por que o segundo app não pede senha
+
+O segredo do SSO é a sessão que o **IdP** mantém. O segundo app também redireciona, mas o IdP já conhece o navegador e responde na hora:
+
+```python run
+class IdP:
+    def __init__(self):
+        self.sessoes = {}
+        self.logins = 0
+
+    def autorizar(self, navegador, app):
+        if navegador not in self.sessoes:
+            self.logins += 1
+            self.sessoes[navegador] = 'ana'
+            como = 'pediu senha'
+        else:
+            como = 'sessão existente'
+        return f'{app}: {self.sessoes[navegador]} ({como})'
+
+idp = IdP()
+print(idp.autorizar('firefox-da-ana', 'email'))   # => email: ana (pediu senha)
+print(idp.autorizar('firefox-da-ana', 'agenda'))  # => agenda: ana (sessão existente)
+print(idp.logins)                                 # => 1
+```
+
+Cada app ainda mantém a **própria** sessão. Por isso sair de um app não sai dos outros, e o logout único (SLO) é um problema separado.
+
+## SAML ou OIDC?
+
+| | SAML 2.0 | OpenID Connect |
+| --- | --- | --- |
+| Formato | XML assinado | JSON / JWT |
+| Forte em | SaaS corporativo e legado | Web moderna, SPA, app móvel, APIs |
+| App nativo | Difícil | Natural, com PKCE |
+| Projeto novo | Só se o cliente exigir | Escolha padrão |
+
+## Armadilhas
+
+- **Desligar funcionário só no IdP** e esquecer as sessões abertas nos apps: use sessões curtas, back-channel logout ou SCIM.
+- **Validar XML de SAML por conta própria**: ataques de *signature wrapping* exploram isso. Use biblioteca mantida e atualizada.
+- **IdP como ponto único de falha**: se ele cai, ninguém entra em nada. Planeje alta disponibilidade e uma conta de emergência guardada com cuidado.
+- **`RelayState` ou `returnTo` sem validação**: vira redirecionamento aberto.
+
+## Referências
+
+- [SAML 2.0: visão técnica (OASIS)](https://docs.oasis-open.org/security/saml/Post2.0/sstc-saml-tech-overview-2.0.html)
+- [OWASP: SAML Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html)
+- [Spring Security: SAML 2.0 Login](https://docs.spring.io/spring-security/reference/servlet/saml2/login/index.html)
+- Veja também: [OpenID Connect](../openid-connect/openid.md), [OAuth 2.0](../oauth2/oauth2.md), [IAM](../identity-access-management/iam.md)

@@ -16,8 +16,14 @@ class Cat < Animal
   end
 end
 
-# animals = [Dog.new, Cat.new]
-# animals.each { |animal| puts animal.speak }
+# Duck typing: não herda de Animal, mas responde a speak.
+class Robot
+  def speak
+    "Beep!"
+  end
+end
 
+[Dog.new, Cat.new, Robot.new].each { |thing| puts thing.speak }
 # Woof!
 # Meow!
+# Beep!

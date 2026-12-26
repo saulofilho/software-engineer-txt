@@ -125,7 +125,8 @@ Este guia apresenta 12 algoritmos e estruturas de dados amplamente cobrados em e
 
 **Complexidade:**
 
-* Latência de consenso: O(f + 1) RTTs, onde f é número de falhas toleradas.
+* Caso normal: 1 ida e volta do líder até a maioria dos seguidores.
+* Para tolerar `f` falhas são necessários `2f + 1` nós.
 
 **Casos de uso:**
 
@@ -147,7 +148,7 @@ Este guia apresenta 12 algoritmos e estruturas de dados amplamente cobrados em e
 
 **Complexidade:**
 
-* Espaço: O(1/ε).
+* Espaço: O((1/ε)·log(εN)), onde N é o tamanho do stream.
 * Atualização por item: O(1)
 
 **Casos de uso:**
@@ -163,7 +164,7 @@ Este guia apresenta 12 algoritmos e estruturas de dados amplamente cobrados em e
 **Como funciona:**
 
 1. Cada nó representa uma região retangular.
-2. Se a capacidade (pontos) excede limite, subdivide em 4 filhos.
+2. Se passa do limite de pontos, subdivide em 4 filhos.
 3. Busca e inserção descem até o quadrante apropriado.
 
 **Complexidade:**
@@ -193,7 +194,7 @@ Este guia apresenta 12 algoritmos e estruturas de dados amplamente cobrados em e
 
 **Casos de uso:**
 
-* Editores colaborativos, CRDTs (Conflict-free Replicated Data Types).
+* Editores colaborativos. Os **CRDTs** são a alternativa: estruturas que convergem sozinhas, sem transformar operações nem exigir servidor central.
 
 ---
 
@@ -204,7 +205,7 @@ Este guia apresenta 12 algoritmos e estruturas de dados amplamente cobrados em e
 **Como funciona:**
 
 1. Requisições entram em um buffer (tanque).
-2. Líquido (tokens) vazam a uma taxa fixa.
+2. As requisições "vazam" (são atendidas) a uma taxa fixa.
 3. Se buffer cheio, novas requisições são rejeitadas ou bloqueadas.
 
 **Complexidade:**
@@ -225,7 +226,7 @@ Este guia apresenta 12 algoritmos e estruturas de dados amplamente cobrados em e
 **Como funciona:**
 
 1. Divide arquivo em blocos e calcula checksums (rolling hash + hash forte).
-2. Remoto compara checksums para identificar blocos alterados.
+2. O outro lado desliza uma janela byte a byte e procura blocos conhecidos, mesmo deslocados.
 3. Transfere apenas blocos diferentes e aplica patch.
 
 **Complexidade:**
@@ -262,3 +263,128 @@ Este guia apresenta 12 algoritmos e estruturas de dados amplamente cobrados em e
 ## Conclusão
 
 Estes algoritmos e estruturas são fundamentais para projetar sistemas escaláveis, eficientes e resilientes. Estude implementações, variações e trade-offs de cada um para entrevistas de System Design e produção em larga escala.
+
+---
+
+## Implementações para estudar
+
+### Bloom filter
+
+```python run
+import hashlib
+
+class Bloom:
+    def __init__(self, m=1000, k=5):
+        self.m, self.k, self.bits = m, k, 0
+
+    def _posicoes(self, item):
+        for i in range(self.k):
+            yield int(hashlib.sha256(f'{i}:{item}'.encode()).hexdigest(), 16) % self.m
+
+    def add(self, item):
+        for p in self._posicoes(item):
+            self.bits |= 1 << p
+
+    def talvez(self, item):
+        return all(self.bits >> p & 1 for p in self._posicoes(item))
+
+b = Bloom()
+for i in range(100):
+    b.add(f'user{i}')
+print(all(b.talvez(f'user{i}') for i in range(100)))        # => True
+falsos = sum(b.talvez(f'outro{i}') for i in range(10_000))
+print(falsos / 10_000 < 0.03)                               # => True
+```
+
+"Não" é certeza; "sim" é talvez. São 1000 bits para 100 itens, com cerca de 1% de falsos positivos.
+
+### Merkle tree: achar a diferença sem comparar tudo
+
+```python run
+import hashlib
+h = lambda t: hashlib.sha256(t.encode()).hexdigest()
+
+def arvore(blocos):
+    niveis = [[h(b) for b in blocos]]
+    while len(niveis[-1]) > 1:
+        n = niveis[-1]
+        niveis.append([h(n[i] + n[i + 1]) for i in range(0, len(n), 2)])
+    return niveis
+
+def diferentes(a, b):
+    comparacoes, suspeitos = 0, [0]
+    for nivel in range(len(a) - 1, -1, -1):
+        comparacoes += len(suspeitos)
+        errados = [i for i in suspeitos if a[nivel][i] != b[nivel][i]]
+        if nivel == 0:
+            return errados, comparacoes
+        suspeitos = [f for i in errados for f in (2 * i, 2 * i + 1)]
+
+original = [f'bloco {i}' for i in range(1024)]
+copia = list(original)
+copia[700] = 'corrompido'
+print(diferentes(arvore(original), arvore(copia)))  # => ([700], 21)
+```
+
+Vinte e uma comparações em vez de 1024.
+
+### Ray casting: o ponto está no polígono?
+
+```python run
+def dentro(x, y, poligono):
+    resultado = False
+    for (x1, y1), (x2, y2) in zip(poligono, poligono[1:] + poligono[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            resultado = not resultado
+    return resultado
+
+formato_L = [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)]
+print(dentro(1, 3, formato_L), dentro(3, 3, formato_L))  # => True False
+```
+
+### Geohash
+
+```python run
+BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
+
+def geohash(lat, lon, tamanho):
+    faixas = {'lon': [-180.0, 180.0], 'lat': [-90.0, 90.0]}
+    valor, codigo, eixo = {'lat': lat, 'lon': lon}, '', 'lon'
+    while len(codigo) < tamanho:
+        n = 0
+        for _ in range(5):
+            f = faixas[eixo]
+            meio = sum(f) / 2
+            bit = valor[eixo] >= meio
+            f[0 if bit else 1] = meio
+            n = n * 2 + bit
+            eixo = 'lat' if eixo == 'lon' else 'lon'
+        codigo += BASE32[n]
+    return codigo
+
+print(geohash(57.64911, 10.40744, 11))  # => u4pruydqqvj
+```
+
+Prefixo igual significa perto, mas perto **não** garante prefixo igual: dois vizinhos podem ficar em lados opostos de uma divisa. Por isso a busca consulta também as oito células em volta.
+
+Os outros estão em: [sharding (hashing consistente)](../database/sharding.md) e [system design (token bucket)](../system-design/system-design.md).
+
+## Qual resolve o quê
+
+| Pergunta | Estrutura |
+| --- | --- |
+| Este item já apareceu? (aceito um "talvez") | Bloom filter |
+| Quantos distintos? | HyperLogLog |
+| Quais os mais frequentes? | Lossy Counting, Count-Min Sketch |
+| Em que servidor fica esta chave? | Hashing consistente |
+| Onde duas cópias diferem? | Merkle tree |
+| O que está perto de mim? | Geohash, QuadTree |
+| Como várias máquinas concordam? | Raft |
+
+## Referências
+
+- [Raft: artigo e visualização](https://raft.github.io/)
+- [HyperLogLog (Flajolet e outros, 2007)](https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf)
+- [The rsync algorithm](https://rsync.samba.org/tech_report/)
+- [CRDTs](https://crdt.tech/)
+- Veja também: [Big O](big-o-notation/big-o.md), [Heaps](heaps.md)

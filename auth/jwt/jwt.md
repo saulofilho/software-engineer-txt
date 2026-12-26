@@ -6,7 +6,7 @@ Este documento aborda, em nível avançado, todos os aspectos essenciais de JSON
 
 ## 1. O que é JWT?
 
-JSON Web Token (JWT) é um padrão aberto (RFC 7519) que define um método compacto e auto-contido para representar informações transferidas entre partes como um objeto JSON. Essas informações podem ser verificadas e confiáveis porque são digitalmente assinadas.
+JSON Web Token (JWT) é um padrão aberto (RFC 7519) que define um método compacto e auto-contido para representar informações transferidas entre partes como um objeto JSON. O conteúdo pode ser verificado porque é assinado. Assinado não quer dizer secreto: qualquer pessoa com o token lê o payload.
 
 * **Compacto**: cabe em URLs, parâmetros POST ou dentro de cabeçalhos HTTP.
 * **Auto-contido**: contém todas as informações necessárias sobre o usuário (claims), evitando consultas adicionais ao banco de dados.
@@ -56,7 +56,7 @@ Contém as declarações (claims) — pares chave-valor — que carregam informa
 ```json
 {
   "sub": "1234567890",
-  "name": "Guilherme Prado",
+  "name": "Ana Exemplo",
   "admin": true,
   "iat": 1615159072,
   "exp": 1615162672
@@ -166,7 +166,7 @@ function generateToken(payload) {
 // Verificar token
 function verifyToken(token) {
   try {
-    return jwt.verify(token, secret);
+    return jwt.verify(token, secret, { algorithms: ['HS256'] }); // fixe o algoritmo
   } catch (err) {
     throw new Error('Token inválido');
   }
@@ -177,12 +177,13 @@ function verifyToken(token) {
 
 ```py
 import jwt
-from datetime import datetime, timedelta
+import os
+from datetime import datetime, timedelta, timezone
 
-SECRET = 'seusegredo'
+SECRET = os.environ['JWT_SECRET']  # 32 bytes aleatórios ou mais para HS256
 
 def create_token(user_id):
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     payload = {
         'sub': user_id,
         'iat': now,
@@ -238,7 +239,7 @@ var tokenString = tokenHandler.WriteToken(token);
 ### 7.1 JWE: Tokens Criptografados
 
 * JSON Web Encryption (JWE) permite criptografar o conteúdo do JWT, garantindo confidencialidade.
-* Formato: five partes: `header.encryptedKey.iv.ciphertext.tag`.
+* Formato: cinco partes: `header.encryptedKey.iv.ciphertext.tag`.
 
 ### 7.2 JWK: JSON Web Key
 
@@ -259,3 +260,80 @@ var tokenString = tokenHandler.WriteToken(token);
 ### Conclusão
 
 JWT é uma ferramenta poderosa para autenticação e autorização sem estado. Compreender sua estrutura, mecanismos de assinatura e práticas de segurança é essencial para implementações seguras e escaláveis.
+
+---
+
+## Exemplo executável: um JWT feito à mão
+
+Para estudar, só com a biblioteca padrão. Em produção, use uma biblioteca mantida.
+
+```python run
+import base64, hashlib, hmac, json
+
+SEGREDO = b'segredo-de-estudo-com-32-bytes-ou-mais!'
+
+def b64(dados):
+    return base64.urlsafe_b64encode(dados).rstrip(b'=').decode()
+
+def desb64(texto):
+    return base64.urlsafe_b64decode(texto + '=' * (-len(texto) % 4))
+
+def assinar(claims):
+    partes = [b64(json.dumps(x, separators=(',', ':')).encode())
+              for x in ({'alg': 'HS256', 'typ': 'JWT'}, claims)]
+    corpo = '.'.join(partes)
+    return corpo + '.' + b64(hmac.new(SEGREDO, corpo.encode(), hashlib.sha256).digest())
+
+def verificar(token, agora):
+    cabecalho, payload, assinatura = token.split('.')
+    if json.loads(desb64(cabecalho)).get('alg') != 'HS256':
+        return 'algoritmo recusado'
+    esperada = hmac.new(SEGREDO, f'{cabecalho}.{payload}'.encode(), hashlib.sha256).digest()
+    if not hmac.compare_digest(esperada, desb64(assinatura)):
+        return 'assinatura inválida'
+    claims = json.loads(desb64(payload))
+    return 'expirado' if agora >= claims['exp'] else claims
+
+token = assinar({'sub': 'u42', 'role': 'user', 'exp': 2000})
+cab, corpo, assin = token.split('.')
+
+print(cab)                      # => eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9
+print(desb64(corpo).decode())   # => {"sub":"u42","role":"user","exp":2000}
+print(verificar(token, 1500))   # => {'sub': 'u42', 'role': 'user', 'exp': 2000}
+print(verificar(token, 2500))   # => expirado
+
+# Ataque 1: trocar o papel sem conhecer o segredo
+falso = b64(b'{"sub":"u42","role":"admin","exp":2000}')
+print(verificar(f'{cab}.{falso}.{assin}', 1500))  # => assinatura inválida
+
+# Ataque 2: declarar que o token não tem assinatura
+none = b64(b'{"alg":"none","typ":"JWT"}')
+print(verificar(f'{none}.{falso}.', 1500))        # => algoritmo recusado
+```
+
+A segunda linha impressa mostra o ponto mais esquecido: **sem o segredo já dá para ler o payload**.
+
+## JWT ou sessão no servidor?
+
+| | Sessão no servidor | JWT |
+| --- | --- | --- |
+| Revogar agora | Apaga a sessão | Difícil: vale até o `exp`, a menos que haja lista de bloqueio |
+| Consulta por requisição | Sim (Redis, banco) | Não |
+| Vários serviços validando | Precisam do armazenamento comum | Só da chave pública |
+| Um site com um backend | Escolha mais simples | Complexidade sem ganho |
+
+## Armadilhas
+
+- **`decode` sem verificar**: várias bibliotecas têm uma função que só lê. Não use para autorizar.
+- **Confusão de algoritmo**: aceitar o `alg` que vem no token permite usar a chave pública RSA como segredo HMAC. Fixe a lista de algoritmos.
+- **Segredo curto** em HS256: pode ser quebrado offline com um único token. Use valor aleatório de pelo menos 256 bits.
+- **`kid` ou `jku` usados sem validação**: podem apontar para chave ou URL do atacante.
+- **Papel dentro do token**: se o usuário perde o papel, o token antigo continua valendo. Mantenha `exp` curto.
+
+## Referências
+
+- [RFC 7519: JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 8725: JWT Best Current Practices](https://www.rfc-editor.org/rfc/rfc8725)
+- [OWASP: JSON Web Token Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html)
+- [PyJWT: documentação](https://pyjwt.readthedocs.io/en/stable/)
+- Veja também: [OAuth 2.0](../oauth2/oauth2.md), [OpenID Connect](../openid-connect/openid.md)

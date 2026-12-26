@@ -1,4 +1,6 @@
----
+# Back-end interview questions
+
+Questions and answers in English for back-end and senior roles. Short answers come first; a deeper version of the same topics follows. The last section has practice code you can run.
 
 ### **1. What is the role of a back-end developer in a web application?**
 
@@ -24,7 +26,8 @@ A **RESTful API** (Representational State Transfer) is a web service that follow
 - **Uses HTTP methods**:
     - `GET` – Retrieve data
     - `POST` – Create new data
-    - `PUT` – Update data
+    - `PUT` – Replace a resource (idempotent)
+    - `PATCH` – Update part of a resource
     - `DELETE` – Remove data
 - **Stateless** – Each request is independent; the server does not store client state.
 - **Resource-Based** – Data is accessed via URLs (`/users/1`, `/products/10`).
@@ -44,7 +47,7 @@ A client (e.g., a web app or mobile app) sends an HTTP request to the API, and t
 
 ### **5. What is the MVC (Model-View-Controller) pattern?**
 
-MVC is a **design pattern** that separates an application into three layers:
+MVC is an **architectural pattern** that separates an application into three layers:
 
 - **Model** – Handles business logic and data (e.g., Active Record in Rails).
 - **View** – Manages the user interface (e.g., HTML, ERB templates).
@@ -60,7 +63,7 @@ This separation improves maintainability, scalability, and testability.
 
 ---
 
-Here are some common **Senior Software Engineer** interview questions and answers in English, categorized by topic:
+# Senior questions: short answers
 
 ---
 
@@ -99,8 +102,6 @@ Using Floyd’s Tortoise and Hare algorithm:
 3. If they meet, there is a cycle.
 
 ```ruby
-ruby
-CopyEdit
 def has_cycle?(head)
   slow = fast = head
   while fast && fast.next
@@ -156,15 +157,15 @@ end
 Example in Ruby:
 
 ```ruby
-class Logger
-  @@instance = Logger.new
+require "singleton"
 
-  def self.instance
-    @@instance
-  end
-
-  private_class_method :new
+class AppConfig
+  include Singleton # thread-safe, unlike a hand-written one
+  attr_accessor :region
 end
+
+AppConfig.instance.region = "sa-east-1"
+puts AppConfig.instance.region # sa-east-1
 ```
 
 ---
@@ -182,8 +183,6 @@ end
 Example in Ruby on Rails:
 
 ```ruby
-ruby
-CopyEdit
 User.where("email = ?", params[:email])
 
 ```
@@ -202,7 +201,7 @@ User.where("email = ?", params[:email])
 
 ---
 
-Here’s a **deeper dive** into each question, adding more details, alternative approaches, and expanded explanations.
+# Senior questions: deeper answers
 
 ---
 
@@ -219,7 +218,7 @@ To design a **highly scalable system**, you need to address **performance, avail
     - Implement **round-robin, least connections, or consistent hashing** strategies.
 - **Database Scaling**
     - **Read Replicas**: Offload read operations to replicas.
-    - **Sharding**: Split data across multiple databases to prevent a single point of failure.
+    - **Sharding**: Split data across databases so writes and storage scale. It does not add redundancy: each shard still needs replicas.
     - **NoSQL Solutions**: Use **Cassandra, DynamoDB, or MongoDB** for high availability.
 - **Caching**
     - Use **Redis/Memcached** to cache frequently accessed data.
@@ -232,7 +231,7 @@ To design a **highly scalable system**, you need to address **performance, avail
     - **Microservices** allow independent scaling, but introduce network overhead.
     - Use **API Gateways (Kong, Nginx, AWS API Gateway)** to manage inter-service communication.
 - **Resilience & Fault Tolerance**
-    - Implement **circuit breakers** (Hystrix) to prevent cascading failures.
+    - Implement **circuit breakers** (Resilience4j, Polly, Semian; Hystrix is retired) to prevent cascading failures.
     - Use **graceful degradation** (e.g., show cached data if the DB is down).
     - **Health checks** & **auto-recovery** (Kubernetes, AWS Auto Scaling).
 
@@ -267,8 +266,6 @@ Two common methods:
 - If the fast pointer reaches `nil`, no cycle exists.
 
 ```ruby
-ruby
-CopyEdit
 def has_cycle?(head)
   slow = fast = head
   while fast && fast.next
@@ -287,8 +284,6 @@ end
 - If we visit the same node twice, a cycle exists.
 
 ```ruby
-ruby
-CopyEdit
 def has_cycle?(head)
   seen = Set.new
   while head
@@ -314,9 +309,9 @@ A **distributed database** runs on multiple nodes, allowing **high availability,
 ### **Challenges**:
 
 1. **CAP Theorem (Consistency, Availability, Partition Tolerance)**
-    - **CP** (Consistency & Partition Tolerance) → MongoDB
-    - **AP** (Availability & Partition Tolerance) → DynamoDB
-    - **CA** is not possible in distributed systems.
+    - It only forces a choice **during a network partition**: refuse some requests (CP) or answer with possibly stale data (AP).
+    - Labels such as "MongoDB is CP" are a simplification: many databases let you choose per operation (DynamoDB offers eventually and strongly consistent reads).
+    - Without a partition, the trade-off is latency against consistency (PACELC).
 2. **Data Replication**
     - **Strong consistency** (leader-follower) vs. **eventual consistency**.
     - **Conflicts in multi-primary setups** (conflict resolution strategies needed).
@@ -356,24 +351,21 @@ A **distributed database** runs on multiple nodes, allowing **high availability,
 
 - Use **when only one instance of a class is required**, e.g.,
     - **Logging**
-    - **Database connection pools**
-    - **Caching (Redis client, in-memory store)**
+    - **Application configuration**
+    - Prefer creating one object at startup and passing it in: same effect, easier to test.
 
 Example in Ruby:
 
 ```ruby
-ruby
-CopyEdit
-class Logger
-  @@instance = Logger.new
+require "singleton"
 
-  def self.instance
-    @@instance
-  end
-
-  private_class_method :new
+class AppConfig
+  include Singleton # thread-safe, unlike a hand-written one
+  attr_accessor :region
 end
 
+AppConfig.instance.region = "sa-east-1"
+puts AppConfig.instance.region # sa-east-1
 ```
 
 **Anti-pattern warning**:
@@ -390,18 +382,16 @@ end
 **A:**
 
 1. **Use Prepared Statements**
-    
+
     ```ruby
-    ruby
-    CopyEdit
     User.where("email = ?", params[:email])
-    
+
     ```
-    
+
 2. **Input Validation & Sanitization**
     - Never trust user input (use strong type validation).
 3. **Use ORM Frameworks**
-    - ActiveRecord (Rails), SQLAlchemy (Python), Hibernate (Java) prevent direct SQL manipulation.
+    - ActiveRecord (Rails), SQLAlchemy (Python), Hibernate (Java) use bound parameters by default. Raw fragments such as `where("name = '#{x}'")` are still vulnerable.
 4. **Principle of Least Privilege**
     - Restrict database access **only to necessary permissions**.
 
@@ -437,7 +427,7 @@ These questions **assess technical depth and problem-solving ability**. To prepa
 
 ---
 
-For a **Senior Software Developer** interview, in addition to technical questions, recruiters often evaluate your experience, problem-solving skills, leadership, and ability to work in a team. Below are **more examples of questions and answers** that may come up in an interview for this position:
+For a **Senior Software Developer** interview, in addition to technical questions, recruiters often evaluate your experience, problem-solving skills, leadership, and ability to work in a team. Below are **more examples of questions and answers** that may come up in an interview for this position:
 
 ---
 
@@ -447,12 +437,12 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Horizontal Scaling:** Add more servers to distribute the load.
-- **Vertical Scaling:** Increase the resources (CPU, RAM) of an existing server.
-- **Caching:** Use tools like Redis or Memcached to reduce database load.
-- **Load Balancing:** Distribute traffic across multiple servers using load balancers (e.g., Nginx, AWS ELB).
-- **Database Sharding:** Split the database into smaller parts to improve performance.
-- **Microservices:** Break the application into independent services to facilitate scalability.
+- **Horizontal Scaling:** Add more servers to distribute the load.
+- **Vertical Scaling:** Increase the resources (CPU, RAM) of an existing server.
+- **Caching:** Use tools like Redis or Memcached to reduce database load.
+- **Load Balancing:** Distribute traffic across multiple servers using load balancers (e.g., Nginx, AWS ELB).
+- **Database Sharding:** Split the database into smaller parts to improve performance.
+- **Microservices:** Break the application into independent services to facilitate scalability.
 
 ---
 
@@ -460,11 +450,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Authentication and Authorization:** Use OAuth, JWT, or other techniques to ensure only authorized users access resources.
-- **Encryption:** Encrypt sensitive data in transit (SSL/TLS) and at rest.
-- **Input Validation:** Prevent attacks like SQL Injection and XSS by validating and sanitizing user input.
-- **Auditing and Logging:** Maintain activity logs to monitor and detect suspicious behavior.
-- **Updates:** Keep libraries and frameworks updated to patch known vulnerabilities.
+- **Authentication and Authorization:** Use OAuth, JWT, or other techniques to ensure only authorized users access resources.
+- **Encryption:** Encrypt sensitive data in transit (SSL/TLS) and at rest.
+- **Input Validation:** Prevent attacks like SQL Injection and XSS by validating and sanitizing user input.
+- **Auditing and Logging:** Maintain activity logs to monitor and detect suspicious behavior.
+- **Updates:** Keep libraries and frameworks updated to patch known vulnerabilities.
 
 ---
 
@@ -472,11 +462,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Code Analysis:** Identify bottlenecks using profiling tools (e.g., New Relic, Ruby Profiler).
-- **Database Optimization:** Create indexes, avoid N+1 queries, and use caching.
-- **Caching:** Implement caching at various levels (e.g., Redis, CDN).
-- **Concurrency:** Use threads, workers, or asynchronous systems for time-consuming tasks.
-- **Compression:** Compress assets (CSS, JS, images) to reduce load times.
+- **Code Analysis:** Identify bottlenecks using profiling tools (e.g., New Relic, Ruby Profiler).
+- **Database Optimization:** Create indexes, avoid N+1 queries, and use caching.
+- **Caching:** Implement caching at various levels (e.g., Redis, CDN).
+- **Concurrency:** Use threads, workers, or asynchronous systems for time-consuming tasks.
+- **Compression:** Compress assets (CSS, JS, images) to reduce load times.
 
 ---
 
@@ -484,11 +474,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Analysis:** Understand the legacy system, its limitations, and dependencies.
-- **APIs:** Create intermediary APIs to facilitate communication between systems.
-- **Gradual Refactoring:** Refactor parts of the legacy system incrementally.
-- **Testing:** Ensure changes do not break existing functionality.
-- **Documentation:** Document the integration process for future maintenance.
+- **Analysis:** Understand the legacy system, its limitations, and dependencies.
+- **APIs:** Create intermediary APIs to facilitate communication between systems.
+- **Gradual Refactoring:** Refactor parts of the legacy system incrementally.
+- **Testing:** Ensure changes do not break existing functionality.
+- **Documentation:** Document the integration process for future maintenance.
 
 ---
 
@@ -498,11 +488,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Communication:** Promote open dialogue to understand everyone’s perspectives.
-- **Mediation:** Act as a mediator to find common ground.
-- **Focus on the Problem:** Keep the focus on the issue, not the individuals.
-- **Collaborative Solutions:** Involve the team in finding solutions.
-- **Learning:** Use the conflict as an opportunity to improve processes and relationships.
+- **Communication:** Promote open dialogue to understand everyone’s perspectives.
+- **Mediation:** Act as a mediator to find common ground.
+- **Focus on the Problem:** Keep the focus on the issue, not the individuals.
+- **Collaborative Solutions:** Involve the team in finding solutions.
+- **Learning:** Use the conflict as an opportunity to improve processes and relationships.
 
 ---
 
@@ -510,11 +500,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Agile Methodologies:** Use frameworks like Scrum or Kanban to manage tasks.
-- **Prioritization Criteria:** Consider impact, urgency, and effort to define priorities.
-- **Tools:** Use tools like Jira, Trello, or Asana to organize and track tasks.
-- **Communication:** Keep the team aligned on priorities and deadlines.
-- **Review:** Regularly reassess priorities based on progress and feedback.
+- **Agile Methodologies:** Use frameworks like Scrum or Kanban to manage tasks.
+- **Prioritization Criteria:** Consider impact, urgency, and effort to define priorities.
+- **Tools:** Use tools like Jira, Trello, or Asana to organize and track tasks.
+- **Communication:** Keep the team aligned on priorities and deadlines.
+- **Review:** Regularly reassess priorities based on progress and feedback.
 
 ---
 
@@ -522,11 +512,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Mentorship:** Provide one-on-one guidance and code reviews.
-- **Documentation:** Ensure project documentation is clear and accessible.
-- **Pair Programming:** Work together to teach best practices.
-- **Constructive Feedback:** Provide regular and constructive feedback.
-- **Autonomy:** Give them space to learn and make decisions but remain available for support.
+- **Mentorship:** Provide one-on-one guidance and code reviews.
+- **Documentation:** Ensure project documentation is clear and accessible.
+- **Pair Programming:** Work together to teach best practices.
+- **Constructive Feedback:** Provide regular and constructive feedback.
+- **Autonomy:** Give them space to learn and make decisions but remain available for support.
 
 ---
 
@@ -536,10 +526,10 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Context:** "In a previous project, we had to migrate a legacy system to a new microservices architecture."
-- **Challenges:** "The lack of documentation and the complexity of the legacy system were the biggest challenges."
-- **Solution:** "We broke the project into phases, starting with creating intermediary APIs and gradually refactoring."
-- **Outcome:** "We successfully migrated the system without significant downtime and improved scalability."
+- **Context:** "In a previous project, we had to migrate a legacy system to a new microservices architecture."
+- **Challenges:** "The lack of documentation and the complexity of the legacy system were the biggest challenges."
+- **Solution:** "We broke the project into phases, starting with creating intermediary APIs and gradually refactoring."
+- **Outcome:** "We successfully migrated the system without significant downtime and improved scalability."
 
 ---
 
@@ -547,11 +537,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Planning:** Break the project into smaller tasks and prioritize the most critical ones.
-- **Communication:** Keep stakeholders informed about progress and potential delays.
-- **Focus:** Stay focused on high-value deliverables.
-- **Team:** Delegate tasks efficiently and ensure the team is aligned.
-- **Learning:** After the project, review the process to identify improvements.
+- **Planning:** Break the project into smaller tasks and prioritize the most critical ones.
+- **Communication:** Keep stakeholders informed about progress and potential delays.
+- **Focus:** Stay focused on high-value deliverables.
+- **Team:** Delegate tasks efficiently and ensure the team is aligned.
+- **Learning:** After the project, review the process to identify improvements.
 
 ---
 
@@ -561,10 +551,10 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Reading:** Follow blogs, newsletters, and specialized forums.
-- **Courses:** Take online courses and attend workshops.
-- **Community:** Participate in meetups, conferences, and contribute to open-source projects.
-- **Hands-On Practice:** Experiment with new technologies in personal or work projects.
+- **Reading:** Follow blogs, newsletters, and specialized forums.
+- **Courses:** Take online courses and attend workshops.
+- **Community:** Participate in meetups, conferences, and contribute to open-source projects.
+- **Hands-On Practice:** Experiment with new technologies in personal or work projects.
 
 ---
 
@@ -572,11 +562,11 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Goal:** Ensure quality, consistency, and learning.
-- **Constructive Feedback:** Focus on improvements, not criticism.
-- **Automation:** Use tools like linters and automated tests to identify common issues.
-- **Collaboration:** Encourage discussions and idea-sharing during the process.
-- **Documentation:** Ensure the code is well-documented.
+- **Goal:** Ensure quality, consistency, and learning.
+- **Constructive Feedback:** Focus on improvements, not criticism.
+- **Automation:** Use tools like linters and automated tests to identify common issues.
+- **Collaboration:** Encourage discussions and idea-sharing during the process.
+- **Documentation:** Ensure the code is well-documented.
 
 ---
 
@@ -586,10 +576,10 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Openness:** Receive feedback openly and without defensiveness.
-- **Reflection:** Analyze the feedback to understand areas for improvement.
-- **Action:** Create a plan to address or improve the points raised.
-- **Gratitude:** Thank the person for the feedback, as it is essential for professional growth.
+- **Openness:** Receive feedback openly and without defensiveness.
+- **Reflection:** Analyze the feedback to understand areas for improvement.
+- **Action:** Create a plan to address or improve the points raised.
+- **Gratitude:** Thank the person for the feedback, as it is essential for professional growth.
 
 ---
 
@@ -597,11 +587,105 @@ For a **Senior Software Developer** interview, in addition to technical questi
 
 **Answer:**
 
-- **Context:** "In a previous project, I underestimated the time required for a complex integration."
-- **Mistake:** "This resulted in delays and pressure on the team."
-- **Learning:** "I learned the importance of realistic estimates and including buffers for unforeseen issues."
-- **Improvement:** "Since then, I use techniques like planning poker and break tasks into smaller parts for better estimation."
+- **Context:** "In a previous project, I underestimated the time required for a complex integration."
+- **Mistake:** "This resulted in delays and pressure on the team."
+- **Learning:** "I learned the importance of realistic estimates and including buffers for unforeseen issues."
+- **Improvement:** "Since then, I use techniques like planning poker and break tasks into smaller parts for better estimation."
 
 ---
 
-These questions and answers cover a wide range of topics relevant to a **Senior Software Developer** interview. Prepare to discuss your experiences, technical skills, and behavioral competencies clearly and confidently!
+These questions and answers cover a wide range of topics relevant to a **Senior Software Developer** interview. Prepare to discuss your experiences, technical skills, and behavioral competencies clearly and confidently!
+
+---
+
+# Questions seniors get wrong
+
+### **Q: `PUT` or `POST`? What makes an API safe to retry?**
+
+`GET`, `PUT` and `DELETE` are idempotent by definition; `POST` is not. For a payment, the client sends an `Idempotency-Key` and the server stores the first result under it.
+
+```ruby run
+class Payments
+  attr_reader :charged
+
+  def initialize = (@seen, @charged, @lock = {}, 0, Mutex.new)
+
+  def pay(key:, amount:)
+    @lock.synchronize do
+      @seen[key] ||= begin
+        @charged += amount
+        { id: "pay_#{@seen.size + 1}", amount: amount }
+      end
+    end
+  end
+end
+
+api = Payments.new
+first = api.pay(key: "abc", amount: 100)
+retry_ = api.pay(key: "abc", amount: 100) # the client timed out and tried again
+puts first == retry_  # => true
+puts api.charged      # => 100
+```
+
+In production the key goes in a table with a unique index, in the same transaction as the charge.
+
+### **Q: What is the difference between authentication and authorization? Which status code for each?**
+
+- **401**: I don't know who you are. **403**: I know, and you may not.
+- For someone else's record, many APIs answer **404**, so as not to confirm that it exists.
+
+### **Q: Explain transaction isolation with an example.**
+
+| Level | Still possible |
+| --- | --- |
+| Read committed (PostgreSQL default) | Two reads in one transaction can differ |
+| Repeatable read | Write skew (two doctors both leave the shift) |
+| Serializable | Nothing, but transactions can fail and must be retried |
+
+### **Q: How would you design a rate limiter?**
+
+```ruby run
+class TokenBucket
+  def initialize(capacity:, per_second:, clock:)
+    @capacity, @rate, @clock = capacity, per_second, clock
+    @tokens, @last = capacity.to_f, clock.call
+  end
+
+  def allow?
+    now = @clock.call
+    @tokens = [@capacity, @tokens + (now - @last) * @rate].min
+    @last = now
+    return false if @tokens < 1
+
+    @tokens -= 1
+    true
+  end
+end
+
+time = 0
+bucket = TokenBucket.new(capacity: 2, per_second: 1, clock: -> { time })
+puts 3.times.map { bucket.allow? }.inspect # => [true, true, false]
+time += 1
+puts bucket.allow?                         # => true
+```
+
+Injecting the clock makes it testable without `sleep`. With several servers, keep the counter in Redis and update it atomically.
+
+### **Q: p99 is 2 s and the average is 80 ms. What do you do?**
+
+1. Look at traces of the **slow** requests, not at the average.
+2. Usual suspects: lock waits, a missing index for one big customer, connection pool exhaustion, GC, a slow dependency without a timeout.
+3. Change one thing, measure again.
+
+## Behavioral answers: STAR with numbers
+
+- **Situation** and **Task** in two sentences, **Action** in the first person ("I", not "we"), **Result** with a number, and what you would do differently.
+- The stories in this note are **models**. Replace them with real ones of yours: a follow-up question exposes an invented story immediately.
+
+## References
+
+- [Google SRE Book](https://sre.google/sre-book/table-of-contents/)
+- [PostgreSQL: Transaction Isolation](https://www.postgresql.org/docs/current/transaction-iso.html)
+- [Jepsen: Consistency Models](https://jepsen.io/consistency)
+- [MDN: HTTP methods](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods)
+- See also: [System design](../../system-design/system-design.md), [APIs](../../apis/apis.md), [Ruby on Rails](../ruby-on-rails/ruby-on-rails.md)

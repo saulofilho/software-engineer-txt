@@ -36,7 +36,7 @@ Este guia aborda conceitos, arquiteturas, técnicas e ferramentas de paralelismo
 ### 3.2 Tasks e Coroutines
 
 * **Task-based**: abstração de trabalho assíncrono (TPL .NET, Java `CompletableFuture`, C++ `std::async`).
-* **Coroutines**: unidades cooperativas de execução (Go routines, Python async/await).
+* **Coroutines**: unidades cooperativas de execução (Python async/await, Kotlin). Goroutines são parecidas, mas o runtime as distribui por vários núcleos.
 
 ### 3.3 Message-Passing
 
@@ -60,7 +60,7 @@ Estimativa de ganho máximo:
 Speedup = 1 / ( (1 - P) + P / N )
 ```
 
-* P = fração paralelizável, N = número de núcleos.
+* P = fração paralelizável, N = número de núcleos.
 
 ### 4.2 Lei de Gustafson
 
@@ -79,12 +79,13 @@ Speedup = N - (1 - P) * (N - 1)
 Divide problema em subtarefas recursivas e combina resultados.
 
 ```csharp
-// C# TPL
+// C# TPL: cada thread soma na sua parcela e só junta no fim
 int Sum(int[] data) {
-  return Parallel.For(0, data.Length, () => 0,
-    (i, loop, subtotal) => subtotal + data[i],
-    subtotal => Interlocked.Add(ref result, subtotal)
-  );
+  int total = 0;
+  Parallel.For(0, data.Length, () => 0,
+    (i, _, subtotal) => subtotal + data[i],
+    subtotal => Interlocked.Add(ref total, subtotal));
+  return total;
 }
 ```
 
@@ -96,9 +97,12 @@ Map aplica função a dados, Reduce agrega resultados.
 # Python multiprocessing
 from multiprocessing import Pool
 
-def square(x): return x*x
-with Pool(4) as p:
-    squares = p.map(square, range(1000))
+def square(x):
+    return x * x
+
+if __name__ == "__main__":        # obrigatório no Windows e no macOS
+    with Pool(4) as p:
+        squares = p.map(square, range(1000), chunksize=100)
 ```
 
 ### 5.3 Pipeline
@@ -120,7 +124,7 @@ Mesmo programa executa em múltiplos nós com dados particionados.
 | Intel TBB              | Task-based      | C++                                 |
 | .NET TPL               | Task-based      | C#                                  |
 | Java Fork/Join         | Task-based      | Java                                |
-| Python threading       | Threads (GIL)   | Python                              |
+| Python threading       | Threads (GIL¹)  | Python                              |
 | Python multiprocessing | Processes       | Python                              |
 | CUDA / OpenCL          | SIMT            | C/C++, Python                       |
 | Akka                   | Actor           | Java/Scala                          |
@@ -151,17 +155,21 @@ Mesmo programa executa em múltiplos nós com dados particionados.
 ### 9.1 C++ com OpenMP
 
 ```cpp
-#include <omp.h>
-int main(){
+// g++ -fopenmp soma.cpp
+#include <iostream>
+
+int main() {
+  long long sum = 0;
   #pragma omp parallel for reduction(+:sum)
-  for(int i=0; i<1000000; ++i) sum += i;
+  for (int i = 0; i < 1000000; ++i) sum += i;
+  std::cout << sum << "\n"; // 499999500000
 }
 ```
 
 ### 9.2 C# com Parallel.For
 
 ```csharp
-int sum = 0;
+int sum = 0; // correto, mas lento: todas as threads disputam a mesma variável
 Parallel.For(0, data.Length, i => {
   Interlocked.Add(ref sum, data[i]);
 });
@@ -180,9 +188,9 @@ long count = list.parallelStream()
 ## 10. Erros Comuns e Como Evitar
 
 * **Race Conditions**: proteger seções críticas.
-* **Deadlocks**: evitar ordem circular de locks.
+* **Deadlocks**: evitar ordem circular de locks (veja [Deadlocks](../deadlocks.md)).
 * **Starvation**: garantir justa distribuição de recursos.
-* **Oversubscription**: criar mais threads/cores que disponível.
+* **Oversubscription**: mais threads de CPU do que núcleos; o tempo vai para troca de contexto.
 
 ---
 
@@ -197,3 +205,68 @@ long count = list.parallelStream()
 ## Conclusão
 
 Paralelismo é essencial para aproveitar arquiteturas modernas multicore e distribuídas. Compreender modelo, overhead, padrões e ferramentas é crucial para escrever código paralelo correto e performático.
+
+---
+
+¹ O GIL deixa uma thread por vez executar bytecode Python. A partir do 3.14 a versão *free-threaded*, sem GIL, é oficialmente suportada, mas é um build à parte.
+
+## Exemplo executável: o teto da lei de Amdahl
+
+```python run
+def amdahl(p, n):
+    return 1 / ((1 - p) + p / n)
+
+for nucleos in (2, 8, 64, 1_000_000):
+    print(nucleos, round(amdahl(0.95, nucleos), 1))
+# => 2 1.9
+# => 8 5.9
+# => 64 15.4
+# => 1000000 20.0
+```
+
+Com 95% do trabalho paralelizável, **nenhuma** quantidade de núcleos passa de 20 vezes. Diminuir a parte sequencial costuma valer mais do que comprar núcleos.
+
+## Exemplo executável: dividir, processar, juntar
+
+```ruby run
+# Cada processo filho soma a sua fatia; o resultado volta por um pipe
+def soma_paralela(numeros, processos)
+  fatias = numeros.each_slice((numeros.size / processos.to_f).ceil)
+  leitores = fatias.map do |fatia|
+    leitor, escritor = IO.pipe
+    fork do
+      leitor.close
+      escritor.write(fatia.sum { |n| n * n })
+      exit!(0)
+    end
+    escritor.close
+    leitor
+  end
+  total = leitores.sum { |l| l.read.to_i }
+  Process.waitall
+  total
+end
+
+numeros = (1..1000).to_a
+puts soma_paralela(numeros, 4)     # => 333833500
+puts numeros.sum { |n| n * n }     # => 333833500
+```
+
+Para uma conta tão pequena, criar os processos custa mais do que a conta. Meça antes de paralelizar.
+
+## O que usar
+
+| Trabalho | Escolha |
+| --- | --- |
+| Esperar rede ou disco | Threads ou `async`; mais núcleos não ajudam |
+| Conta pesada em Python ou Ruby | Processos, ou biblioteca nativa (NumPy) |
+| Conta pesada em Java, Go, C#, Rust | Pool de threads do tamanho dos núcleos |
+| Mesma operação em milhões de números | SIMD ou GPU |
+
+## Referências
+
+- [Amdahl (1967), artigo original](https://dl.acm.org/doi/10.1145/1465482.1465560)
+- [OpenMP: especificações](https://www.openmp.org/specifications/)
+- [Python: `concurrent.futures`](https://docs.python.org/3/library/concurrent.futures.html)
+- [Python: free threading](https://docs.python.org/3/howto/free-threading-python.html)
+- Veja também: [Concorrência](../concurrency/concurrency.md), [Threads](../../cpu/thread/thread.md)

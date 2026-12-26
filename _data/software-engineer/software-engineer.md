@@ -1,3 +1,7 @@
+# Engenharia de software: resumo geral
+
+Revisão rápida dos temas centrais, com exemplos em Ruby. Cada parte tem um estudo próprio, listado no fim.
+
 ### **Princípios de Engenharia de Software**
 
 - SOLID: Princípios para um código bem estruturado e fácil de manter.
@@ -17,13 +21,13 @@
 
 ### **Concorrência, Paralelismo e Threading no Ruby**
 
-- Ruby usa **GIL (Global Interpreter Lock)**, o que limita a execução real de threads em paralelo.
+- Ruby (CRuby) tem uma trava global, a **GVL**, também chamada de GIL: só uma thread executa Ruby por vez, mas ela é solta durante I/O.
 - Para tarefas CPU-bound, **processos** são mais eficientes que threads.
 - Para tarefas I/O-bound, **threads** podem melhorar desempenho.
 - Gems úteis para concorrência em Ruby:
     - **Sidekiq**: Para jobs em segundo plano usando Redis.
     - **Concurrent-ruby**: Oferece estruturas para concorrência como `ThreadPoolExecutor`.
-    - **Celluloid**: Programação concorrente orientada a atores.
+    - **Async**: concorrência com fibers. (A Celluloid não é mais mantida.)
 
 ---
 
@@ -36,7 +40,7 @@
     
     ```ruby
     class HardWorker
-      include Sidekiq::Worker
+      include Sidekiq::Job
     
       def perform(name, count)
         puts "Trabalhando #{count} vezes para #{name}"
@@ -87,8 +91,9 @@
     
     ```ruby
     (1..5).each { |i| puts i }  # Loop de 1 a 5
-    while condition do
-      # Código
+    n = 3
+    while n.positive?
+      n -= 1
     end
     ```
     
@@ -225,11 +230,12 @@ p queue.pop  # 1
 - Útil para **algoritmos de busca** e **sistemas de cache**.
 
 ```ruby
-require 'deque'
-deque = Deque.new
-deque.push_front(1)
-deque.push_back(2)
-p deque.pop_front  # 1
+# O Array do Ruby já funciona como deque
+deque = []
+deque.unshift(1) # início
+deque.push(2)    # fim
+p deque.shift    # 1
+p deque.pop      # 2
 ```
 
 ---
@@ -309,8 +315,6 @@ A **busca linear** (ou **linear search**) é um algoritmo simples que percorre u
 ### **📌 Exemplo de busca linear em Ruby**
 
 ```ruby
-ruby
-CopiarEditar
 def busca_linear(array, alvo)
   array.each_with_index do |elemento, indice|
     return indice if elemento == alvo
@@ -490,8 +494,6 @@ As classes devem estar abertas para extensão, mas fechadas para modificação.
 Exemplo:
 
 ```ruby
-ruby
-CopiarEditar
 # Antes de aplicar OCP
 class AreaCalculator
   def calculate(shape)
@@ -548,8 +550,6 @@ Subclasses devem ser substituíveis por suas superclasses sem afetar o comportam
 Exemplo:
 
 ```ruby
-ruby
-CopiarEditar
 # Antes de aplicar LSP
 class Bird
   def fly
@@ -595,8 +595,6 @@ end
 Exemplo:
 
 ```ruby
-ruby
-CopiarEditar
 # Antes de aplicar ISP
 class Animal
   def swim
@@ -613,19 +611,19 @@ class Fish < Animal
 end
 
 # Depois de aplicar ISP
-class Swimmable
-  def swim; end
+module Swimmable
+  def swim = "nadando"
 end
 
-class Flyable
-  def fly; end
+module Flyable
+  def fly = "voando"
 end
 
-class Fish
+class Trout
   include Swimmable
 end
 
-class Bird
+class Duck
   include Flyable
   include Swimmable
 end
@@ -643,8 +641,6 @@ As classes de alto nível não devem depender de classes de baixo nível. Ambas 
 Exemplo:
 
 ```ruby
-ruby
-CopiarEditar
 # Antes de aplicar DIP
 class LightBulb
   def turn_on
@@ -667,12 +663,13 @@ class Switch
 end
 
 # Depois de aplicar DIP
-class Switchable
-  def turn_on; end
-  def turn_off; end
+# Em Ruby a abstração é o contrato: qualquer objeto com turn_on e turn_off serve
+class Fan
+  def turn_on = puts("Fan is on")
+  def turn_off = puts("Fan is off")
 end
 
-class LightBulb < Switchable
+class LedBulb
   def turn_on
     puts "Bulb is on"
   end
@@ -705,8 +702,6 @@ Evitar duplicação de código. Use métodos reutilizáveis e abstrações.
 Exemplo:
 
 ```ruby
-ruby
-CopiarEditar
 # Antes de aplicar DRY
 class Order
   def total
@@ -754,8 +749,6 @@ Mantenha o código simples e direto. Evite complexidade desnecessária.
 Exemplo:
 
 ```ruby
-ruby
-CopiarEditar
 # Antes de aplicar KISS
 class User
   def initialize(age)
@@ -791,8 +784,6 @@ Não adicione funcionalidades ou complexidade até que seja necessário.
 Exemplo:
 
 ```ruby
-ruby
-CopiarEditar
 # Antes de aplicar YAGNI
 class Car
   def start_engine
@@ -852,8 +843,6 @@ Vamos criar uma classe `Calculadora` usando TDD com **RSpec**:
 1. **Escrevemos o teste primeiro (`spec/calculadora_spec.rb`):**
 
 ```ruby
-ruby
-CopiarEditar
 require 'rspec'
 require_relative '../calculadora'
 
@@ -869,8 +858,6 @@ end
 1. **Criamos a implementação mínima (`calculadora.rb`):**
 
 ```ruby
-ruby
-CopiarEditar
 class Calculadora
   def soma(a, b)
     a + b
@@ -881,9 +868,7 @@ end
 
 1. **Executamos os testes:**
 
-```
-sh
-CopiarEditar
+```sh
 rspec spec/calculadora_spec.rb
 
 ```
@@ -911,8 +896,6 @@ Vamos modelar um domínio de pedidos de um e-commerce.
 ### **1. Criando uma entidade (`models/pedido.rb`)**
 
 ```ruby
-ruby
-CopiarEditar
 class Pedido
   attr_reader :id, :itens, :total
 
@@ -940,8 +923,6 @@ end
 ### **2. Criando um Value Object (`models/item_pedido.rb`)**
 
 ```ruby
-ruby
-CopiarEditar
 class ItemPedido
   attr_reader :produto, :quantidade, :preco_total
 
@@ -957,8 +938,6 @@ end
 ### **3. Criando um Repository (`repositories/pedido_repository.rb`)**
 
 ```ruby
-ruby
-CopiarEditar
 class PedidoRepository
   def initialize
     @pedidos = []
@@ -984,8 +963,6 @@ Podemos aplicar TDD para garantir que nosso modelo de domínio (DDD) funcione co
 ### **Testando a entidade Pedido (`spec/pedido_spec.rb`)**
 
 ```ruby
-ruby
-CopiarEditar
 require 'rspec'
 require_relative '../models/pedido'
 require_relative '../models/item_pedido'
@@ -1076,8 +1053,6 @@ Em Ruby, uma **classe standalone** é uma classe que não herda diretamente de `
 ### Exemplo de Classe Standalone em Ruby:
 
 ```ruby
-ruby
-CopiarEditar
 class Calculadora
   def soma(a, b)
     a + b
@@ -1096,8 +1071,6 @@ Essa classe **não depende do Rails**, do ActiveRecord ou de outra estrutura ext
 Se você quiser uma classe standalone dentro de um projeto Rails, mas sem herdar de `ApplicationRecord`, pode fazer algo assim:
 
 ```ruby
-ruby
-CopiarEditar
 class ConversorTemperatura
   def self.celsius_para_fahrenheit(celsius)
     (celsius * 9.0 / 5) + 32
@@ -1108,7 +1081,7 @@ puts ConversorTemperatura.celsius_para_fahrenheit(30) # Saída: 86.0
 
 ```
 
-Essa classe pode ser colocada dentro do diretório `app/lib/` no Rails e usada sem precisar de um banco de dados.
+Essa classe pode ser colocada em `app/models/` ou `app/services/` no Rails e usada sem precisar de um banco de dados.
 
 ---
 
@@ -1128,36 +1101,29 @@ Os **concerns** de models ficam no diretório `app/models/concerns/` e são incl
 
 ### Exemplo:
 
-Criando um concern para timestamps personalizados:
+Criando um concern para arquivar registros (o Rails já cuida de `created_at` e `updated_at` sozinho):
 
 ```ruby
-ruby
-CopiarEditar
-# app/models/concerns/timestampable.rb
-module Timestampable
+# app/models/concerns/archivable.rb
+module Archivable
   extend ActiveSupport::Concern
 
   included do
-    before_create :set_created_at
+    scope :active, -> { where(archived_at: nil) }
   end
 
-  def set_created_at
-    self.created_at = Time.current
-  end
+  def archive! = update!(archived_at: Time.current)
+  def archived? = archived_at.present?
 end
-
 ```
 
-Agora podemos incluir esse concern em qualquer model:
-
 ```ruby
-ruby
-CopiarEditar
-# app/models/user.rb
-class User < ApplicationRecord
-  include Timestampable
+# app/models/article.rb
+class Article < ApplicationRecord
+  include Archivable
 end
 
+Article.active
 ```
 
 ---
@@ -1171,8 +1137,6 @@ Os **concerns** de controllers ficam no diretório `app/controllers/concerns/` e
 Criando um concern para autenticação:
 
 ```ruby
-ruby
-CopiarEditar
 # app/controllers/concerns/authenticatable.rb
 module Authenticatable
   extend ActiveSupport::Concern
@@ -1193,8 +1157,6 @@ end
 Agora podemos incluir esse concern em qualquer controller:
 
 ```ruby
-ruby
-CopiarEditar
 # app/controllers/dashboard_controller.rb
 class DashboardController < ApplicationController
   include Authenticatable
@@ -1209,3 +1171,52 @@ end
 - **Concerns** ajudam a manter o código DRY (Don't Repeat Yourself).
 - Permitem organizar funcionalidades compartilhadas de forma modular.
 - Podem ser usados tanto em models quanto em controllers.
+
+---
+
+## Autoavaliação
+
+Responda em voz alta, sem olhar:
+
+1. Por que uma busca binária exige lista ordenada, e o que muda se ela tiver repetidos?
+2. Dois `if` iguais em lugares diferentes: quando **não** juntar?
+3. O que acontece com uma thread Ruby enquanto espera o banco?
+4. Qual a diferença entre um job que falhou e um job que rodou duas vezes?
+5. Por que réplica não substitui backup?
+
+### Respostas curtas
+
+1. Ela descarta metade confiando na ordem. Com repetidos, acha **algum**; para o primeiro, continue à esquerda (`bsearch` com condição faz isso).
+2. Quando mudam por motivos diferentes. A coincidência de hoje vira acoplamento amanhã.
+3. Solta a trava, e outra thread roda.
+4. O que falhou será refeito; o que rodou duas vezes já causou efeito em dobro, e só a idempotência protege.
+5. Um `DELETE` errado é replicado em milissegundos.
+
+```ruby run
+# Questão 1: a primeira posição de um valor repetido
+def primeira_posicao(lista, alvo)
+  i = lista.bsearch_index { |x| x >= alvo }
+  i if i && lista[i] == alvo
+end
+
+puts primeira_posicao([1, 3, 3, 3, 7], 3)          # => 1
+puts primeira_posicao([1, 3, 3, 3, 7], 4).inspect  # => nil
+```
+
+## Mapa dos estudos
+
+| Tema | Estudo |
+| --- | --- |
+| Princípios | [SOLID](../../engineering-principles/solid/solid.md) |
+| Estruturas e algoritmos | [Algoritmos](../../algorithms/algorithms.md), [Big O](../../algorithms/big-o-notation/big-o.md) |
+| Padrões | [Design patterns](../../design-patterns-ou-padroes-de-projeto/design-patterns.md) |
+| Arquitetura | [Arquiteturas](../../architectural-patterns/software-architectures.md), [System design](../../system-design/system-design.md) |
+| Filas | [Filas na prática](../../queues/queues.md) |
+| Testes | [TDD](../../test/test-driven-development/test-driven-development.md) |
+| Ruby | [Ruby](../ruby/ruby.md), [Rails](../ruby-on-rails/ruby-on-rails.md) |
+
+## Referências
+
+- [roadmap.sh: Computer Science](https://roadmap.sh/computer-science)
+- [The Missing Semester (MIT)](https://missing.csail.mit.edu/)
+- [Refactoring (Martin Fowler)](https://refactoring.com/)

@@ -1,16 +1,30 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ExternalLink, Link as LinkIcon, Copy, Check, Terminal } from 'lucide-react';
 import { useState } from 'react';
 import type { Note } from '../types';
-import { replaceWikiLinksForRender, rewriteContentAssetUrls } from '../lib/noteUtils';
+import {
+  headingId,
+  replaceWikiLinksForRender,
+  resolveRepoLink,
+  rewriteContentAssetUrls,
+} from '../lib/noteUtils';
 
 interface MarkdownRendererProps {
   content: string;
   notePath: string;
   allNotes: Note[];
   onNavigateToNote?: (noteId: string) => void;
+}
+
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (node && typeof node === 'object' && 'props' in node) {
+    return textOf((node.props as { children?: ReactNode }).children);
+  }
+  return '';
 }
 
 function CodeBlock({ language, code }: { language: string; code: string }) {
@@ -56,23 +70,25 @@ export function MarkdownRenderer({
     return replaceWikiLinksForRender(withAssets, notesByTitle);
   }, [content, notePath, allNotes]);
 
+  const notesByPath = useMemo(() => new Map(allNotes.map((n) => [n.path, n])), [allNotes]);
+
   return (
     <div className="prose max-w-none prose-invert">
       <Markdown
         remarkPlugins={[remarkGfm]}
         components={{
           h1: ({ children }) => (
-            <h1 className="font-display mt-6 mb-4 border-b border-neon/20 pb-2 text-2xl font-bold tracking-tight text-slate-50 neon-text md:text-3xl">
+            <h1 id={headingId(textOf(children))} className="font-display mt-6 mb-4 border-b border-neon/20 pb-2 text-2xl font-bold tracking-tight text-slate-50 neon-text md:text-3xl">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="font-display mt-6 mb-3 border-b border-hot/20 pb-2 text-xl font-bold text-slate-100 md:text-2xl">
+            <h2 id={headingId(textOf(children))} className="font-display mt-6 mb-3 border-b border-hot/20 pb-2 text-xl font-bold text-slate-100 md:text-2xl">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="font-display mt-5 mb-2 text-lg font-semibold text-ice">{children}</h3>
+            <h3 id={headingId(textOf(children))} className="font-display mt-5 mb-2 text-lg font-semibold text-ice">{children}</h3>
           ),
           p: ({ children }) => (
             <p className="my-3 text-sm leading-relaxed text-slate-300 md:text-base">{children}</p>
@@ -94,8 +110,9 @@ export function MarkdownRenderer({
             }
             return <CodeBlock language={match?.[1] ?? ''} code={codeString} />;
           },
-          a: ({ href, children }) => {
-            if (!href) return <span>{children}</span>;
+          a: ({ href: rawHref, children }) => {
+            if (!rawHref) return <span>{children}</span>;
+            const href = resolveRepoLink(rawHref, notePath, notesByPath);
             if (href.startsWith('#wiki-note-')) {
               const id = href.replace('#wiki-note-', '');
               return (
@@ -114,6 +131,18 @@ export function MarkdownRenderer({
                 <span className="chip-hot my-0.5 inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[0.9em]">
                   {children}
                 </span>
+              );
+            }
+            if (href.startsWith('#')) {
+              const target = decodeURIComponent(href.slice(1));
+              return (
+                <button
+                  type="button"
+                  onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth' })}
+                  className="font-semibold text-ice underline decoration-ice/40 underline-offset-2 hover:text-neon"
+                >
+                  {children}
+                </button>
               );
             }
             return (

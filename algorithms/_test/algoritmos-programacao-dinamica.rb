@@ -23,31 +23,31 @@ def lcs(a, b)
 end
 
 # 3a. Knapsack 0/1 – cada item 0 ou 1 vez
-def knapsack_01(values, weights, W)
+def knapsack_01(values, weights, capacity)
   n = values.size
-  dp = Array.new(n+1) { Array.new(W+1, 0) }
+  dp = Array.new(n+1) { Array.new(capacity+1, 0) }
   (1..n).each do |i|
     v, w = values[i-1], weights[i-1]
-    (0..W).each do |cap|
+    (0..capacity).each do |cap|
       dp[i][cap] = dp[i-1][cap]
       if w <= cap
         dp[i][cap] = [dp[i][cap], dp[i-1][cap-w] + v].max
       end
     end
   end
-  dp[n][W]
+  dp[n][capacity]
 end
 
 # 3b. Knapsack fracionário – frações permitidas
-def knapsack_fractional(values, weights, W)
+def knapsack_fractional(values, weights, capacity)
   items = values.zip(weights)
                 .sort_by { |v, w| -v.to_f / w }
   total = 0.0
   items.each do |v, w|
-    break if W.zero?
-    take = [w, W].min
+    break if capacity.zero?
+    take = [w, capacity].min
     total += take * (v.to_f / w)
-    W -= take
+    capacity -= take
   end
   total
 end

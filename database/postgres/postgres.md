@@ -178,10 +178,10 @@ ROLLBACK;
 
 ### **✅ Isolamento de Transações:**
 
-- **READ UNCOMMITTED**: Transações podem ler dados não confirmados.
-- **READ COMMITTED**: Transações leem apenas dados confirmados.
-- **REPEATABLE READ**: As leituras são consistentes dentro de uma transação.
-- **SERIALIZABLE**: O nível mais alto de isolamento, garantindo que nenhuma outra transação possa interferir.
+- **READ UNCOMMITTED**: existe no padrão SQL, mas no PostgreSQL se comporta como READ COMMITTED; não há leitura suja.
+- **READ COMMITTED** (padrão): cada comando enxerga o que estava confirmado quando **ele** começou.
+- **REPEATABLE READ**: toda a transação enxerga a mesma fotografia do banco.
+- **SERIALIZABLE**: o resultado equivale a executar as transações uma por vez. Em conflito, uma falha com o erro `40001` e a aplicação precisa tentar de novo.
 
 ---
 
@@ -214,7 +214,7 @@ Triggers são procedimentos que são automaticamente executados em resposta a ev
 
 ```sql
 CREATE TRIGGER atualiza_timestamp
-AFTER UPDATE ON produtos
+BEFORE UPDATE ON produtos
 FOR EACH ROW
 EXECUTE FUNCTION atualiza_data_modificacao();
 ```
@@ -228,21 +228,17 @@ EXECUTE FUNCTION atualiza_data_modificacao();
 - **Gemfile**:
 
 ```ruby
-ruby
-CopiarEditar
-gem 'pg', '~> 1.1'
+gem "pg", "~> 1.5"
 ```
 
 - **Database Configuration** (em `config/database.yml`):
 
 ```yaml
-yaml
-CopiarEditar
 development:
   adapter: postgresql
   database: minha_app_development
   username: postgres
-  password: password
+  password: <%= ENV["DATABASE_PASSWORD"] %>
   host: localhost
 ```
 
@@ -253,8 +249,6 @@ Rails gera **migrations** para interagir com o banco de dados. Quando você defi
 Exemplo de criação de tabela:
 
 ```ruby
-ruby
-CopiarEditar
 create_table :produtos do |t|
   t.string :nome
   t.decimal :preco, precision: 10, scale: 2
@@ -272,3 +266,96 @@ end
 3. **Índices e Performance**: Use **índices** e a palavra-chave **EXPLAIN** para otimizar consultas.
 4. **Transações e Concorrência**: Assegure que seu banco de dados siga as melhores práticas de isolamento de transações.
 5. **Funções Avançadas**: Aproveite **funções armazenadas**, **triggers** e **views** para maior eficiência.
+
+---
+
+## 8️⃣ Exemplos que valem decorar
+
+### Upsert: inserir ou atualizar
+
+```sql
+INSERT INTO estoque (sku, quantidade) VALUES ('A1', 5)
+ON CONFLICT (sku)
+DO UPDATE SET quantidade = estoque.quantidade + EXCLUDED.quantidade
+RETURNING sku, quantidade;
+```
+
+### Fila de trabalho com `SKIP LOCKED`
+
+Vários workers pegam tarefas diferentes sem esperar um pelo outro:
+
+```sql
+UPDATE jobs SET status = 'executando', iniciado_em = now()
+WHERE id = (
+  SELECT id FROM jobs
+  WHERE status = 'pendente'
+  ORDER BY id
+  FOR UPDATE SKIP LOCKED
+  LIMIT 1
+)
+RETURNING *;
+```
+
+### Trigger completa de `updated_at`
+
+Precisa ser `BEFORE`: num `AFTER`, a linha já foi gravada e mudar `NEW` não tem efeito.
+
+```sql
+CREATE FUNCTION atualiza_data_modificacao() RETURNS trigger AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+```
+
+### `JSONB` com índice
+
+```sql
+CREATE INDEX idx_eventos_dados ON eventos USING gin (dados jsonb_path_ops);
+
+SELECT * FROM eventos WHERE dados @> '{"tipo": "compra"}';  -- usa o índice
+SELECT * FROM eventos WHERE dados->>'tipo' = 'compra';       -- não usa esse índice
+```
+
+### Migração sem travar a tabela (Rails)
+
+```ruby
+class AddIndexToOrdersUserId < ActiveRecord::Migration[8.0]
+  disable_ddl_transaction!
+
+  def change
+    add_index :orders, :user_id, algorithm: :concurrently
+  end
+end
+```
+
+## 9️⃣ Como ler um `EXPLAIN (ANALYZE, BUFFERS)`
+
+1. Comece pelo nó mais interno; ele roda primeiro.
+2. Compare `rows` estimado com o real. Diferença grande pede `ANALYZE tabela`.
+3. Multiplique o tempo por `loops`: `actual time` é a média de cada volta.
+4. `Seq Scan` não é erro: numa tabela pequena, ou quando se quer boa parte das linhas, é o plano certo.
+
+`EXPLAIN ANALYZE` **executa** o comando. Para um `UPDATE` ou `DELETE`, rode dentro de `BEGIN; ... ROLLBACK;`.
+
+## 🔟 MVCC e VACUUM
+
+Um `UPDATE` grava uma nova versão da linha e deixa a antiga para trás. Por isso leitura não bloqueia escrita. O `autovacuum` limpa as versões mortas; transação aberta por horas impede a limpeza e a tabela incha.
+
+## Armadilhas
+
+- **`TIMESTAMP` sem fuso** para instantes: use `TIMESTAMPTZ`.
+- **`FLOAT` para dinheiro**: use `NUMERIC` ou centavos em inteiro.
+- **`OFFSET 100000`**: o banco lê e descarta 100 mil linhas. Pagine pela chave: `WHERE id > $1 ORDER BY id LIMIT 50`.
+- **Índice em toda coluna**: cada um deixa a escrita mais lenta. Veja os que nunca são usados em `pg_stat_user_indexes`.
+- **`idle in transaction`**: conexão que abriu transação e parou. Configure `idle_in_transaction_session_timeout`.
+- **Uma conexão por processo web**: cada conexão é um processo no servidor. Use pool ou PgBouncer.
+
+## Referências
+
+- [Documentação do PostgreSQL](https://www.postgresql.org/docs/current/)
+- [Isolamento de transações](https://www.postgresql.org/docs/current/transaction-iso.html)
+- [Using EXPLAIN](https://www.postgresql.org/docs/current/using-explain.html)
+- [PostgreSQL Wiki: Don't Do This](https://wiki.postgresql.org/wiki/Don%27t_Do_This)
+- Veja também: [Joins](../joins/joins.md), [SQL](../sql/sql.md), [Sharding](../sharding.md)

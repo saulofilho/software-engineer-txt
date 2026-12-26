@@ -10,9 +10,9 @@ Este guia apresenta uma visão avançada de bancos de dados NoSQL, incluindo tip
 * Surgiu para atender demandas de Big Data, alta disponibilidade e agilidade de desenvolvimento.
 * **Características comuns**:
 
-  * Sem esquema fixo (schema-less).
+  * Esquema flexível: ele não some, passa a viver no código que lê.
   * Escalabilidade horizontal (sharding / particionamento automático).
-  * Modelo de consistência eventual em vez de ACID completo.
+  * Consistência variável: muitos oferecem eventual por padrão e forte por opção.
 
 ---
 
@@ -73,7 +73,7 @@ CREATE TABLE users (
   email text
 ) WITH comment='User data';
 
-SELECT * FROM users WHERE user_id = 1234;
+SELECT * FROM users WHERE user_id = 123e4567-e89b-12d3-a456-426614174000;
 ```
 
 ### 3.4 Graph
@@ -101,7 +101,7 @@ SELECT mean("value") FROM "cpu_usage" WHERE time > now() - 1h GROUP BY time(1m);
 
 ## 4. Consistência e Disponibilidade
 
-* **Modelo CAP**: Coerência, Disponibilidade, Tolerância a Partições (escolher dois).
+* **Teorema CAP**: durante uma **partição de rede**, o sistema escolhe entre responder com risco de dado velho (AP) ou recusar para não errar (CP). "Escolha dois de três" engana: a partição não é opcional. Sem partição, a escolha é entre latência e consistência (PACELC).
 * **Consistência Eventual**: diferentes réplicas convergem ao mesmo estado com o tempo.
 * **Consistência Forte** (em alguns NoSQL): MongoDB replica primária-leitura primária; Cassandra suporta QUORUM.
 
@@ -130,21 +130,22 @@ sh.shardCollection("db.collection", { user_id: "hashed" });
 ## 7. Transações e Multidocumento
 
 * **Atomicidade de documento único**: garantida na maioria.
-* **Transações ACID multi-documento**: suportadas em MongoDB 4.x, Cassandra 4.x (lightweight transactions) com limitações de performance.
+* **Transações multi-documento**: MongoDB desde a 4.0 (4.2 em clusters com shards), com custo de performance. As *lightweight transactions* do Cassandra são outra coisa: um "grave se" dentro de **uma** partição.
 
 ```js
-// MongoDB transação
+// MongoDB: withTransaction faz commit, abort e novas tentativas
 const session = client.startSession();
-session.startTransaction();
 try {
-  db.collection1.insertOne(doc1, { session });
-  db.collection2.insertOne(doc2, { session });
-  session.commitTransaction();
-} catch (e) {
-  session.abortTransaction();
+  await session.withTransaction(async () => {
+    await contas.updateOne({ _id: 'a' }, { $inc: { saldo: -10 } }, { session });
+    await contas.updateOne({ _id: 'b' }, { $inc: { saldo: 10 } }, { session });
+  });
+} finally {
+  await session.endSession();
 }
-session.endSession();
 ```
+
+> Sem `await`, as operações correm fora de ordem e o erro nem chega ao `catch`.
 
 ---
 
@@ -183,3 +184,49 @@ session.endSession();
 ## 11. Conclusão
 
 Bancos de dados NoSQL oferecem flexibilidade, performance e escalabilidade para cenários de Big Data e microserviços. Compreender os tipos, trade-offs e práticas de modelagem é essencial para arquitetar sistemas robustos e eficientes.
+
+---
+
+## Exemplo executável: quórum de leitura e escrita
+
+Com `N` réplicas, se `R + W > N`, o conjunto lido sempre cruza o conjunto escrito, e a leitura encontra a versão nova:
+
+```python run
+from itertools import combinations
+
+def sempre_ve_a_ultima(n, w, r):
+    replicas = range(n)
+    return all(set(escritas) & set(lidas)
+               for escritas in combinations(replicas, w)
+               for lidas in combinations(replicas, r))
+
+print(sempre_ve_a_ultima(3, w=2, r=2))  # => True
+print(sempre_ve_a_ultima(3, w=1, r=1))  # => False
+print(sempre_ve_a_ultima(3, w=3, r=1))  # => True
+```
+
+## Modelar pela consulta, não pela entidade
+
+No relacional você normaliza e depois consulta como quiser. Em chave-valor e wide-column é o contrário: liste as consultas primeiro.
+
+| Consulta | Chave no DynamoDB (partição / ordenação) |
+| --- | --- |
+| Perfil do cliente | `CLIENTE#42` / `PERFIL` |
+| Pedidos do cliente, do mais novo ao mais antigo | `CLIENTE#42` / `PEDIDO#2026-12-01#981` |
+| Pedidos com status "pendente" | Índice secundário por `status` + data |
+
+## Armadilhas
+
+- **Escolher NoSQL "porque escala"** com 10 GB de dados. Um PostgreSQL com índice certo atende muito bem, e tem `JSONB` para a parte flexível.
+- **Documento que cresce sem fim** (comentários dentro do post): o MongoDB limita o documento a 16 MB, e cada mudança regrava muito.
+- **Partição quente**: chave como `data-de-hoje` manda todas as escritas para um nó.
+- **`ALLOW FILTERING`** no Cassandra ou `Scan` no DynamoDB em rota de produção: lê tudo.
+- **Redis como banco principal** sem configurar persistência e política de despejo.
+
+## Referências
+
+- [MongoDB: Data Modeling](https://www.mongodb.com/docs/manual/data-modeling/)
+- [Amazon DynamoDB: boas práticas](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/best-practices.html)
+- [Cassandra: Data Modeling](https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/index.html)
+- [Dynamo: Amazon's Highly Available Key-value Store (2007)](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf)
+- Veja também: [Sharding](../sharding.md), [Redis](../redis/redis.md), [SQL](../sql/sql.md)

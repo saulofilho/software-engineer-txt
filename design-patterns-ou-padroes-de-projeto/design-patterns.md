@@ -264,7 +264,9 @@ public class ConcreteSubject : ISubject {
     private List<IObserver> observers = new();
     public void Attach(IObserver o) => observers.Add(o);
     public void Detach(IObserver o) => observers.Remove(o);
-    public void Notify() => observers.ForEach(o => o.Update());
+    public void Notify() {
+        foreach (var o in observers.ToArray()) o.Update(); // cópia: alguém pode se desligar no meio
+    }
 }
 ```
 
@@ -302,7 +304,7 @@ public abstract class Handler {
 }
 public class ConcreteHandlerA : Handler {
     public override void Handle(Request req) {
-        if (req.Type == A) {/* trata */}
+        if (req.Type == RequestType.A) {/* trata */}
         else next?.Handle(req);
     }
 }
@@ -315,3 +317,80 @@ public class ConcreteHandlerA : Handler {
 ## 5. Conclusão
 
 O domínio de Design Patterns facilita a criação de software robusto e escalável. Use-os como ferramenta de comunicação e guia arquitetural, adaptando cada padrão ao contexto do projeto e evitando sobreengenharia.
+
+---
+
+## Qual padrão para qual problema
+
+| Sintoma no código | Padrão a considerar |
+| --- | --- |
+| `if tipo == ...` que cresce a cada novo caso | Strategy; Factory se o `if` escolhe a classe |
+| `if estado == ...` repetido em vários métodos | State |
+| Construtor com dez parâmetros | Builder, ou parâmetros nomeados se a linguagem tiver |
+| Biblioteca externa com interface incômoda | Adapter |
+| Várias chamadas para uma tarefa simples | Facade |
+| Acrescentar log, cache ou retentativa sem mexer na classe | Decorator |
+| Uma mudança precisa avisar vários lugares | Observer |
+| Desfazer, enfileirar ou registrar ações | Command |
+
+## Exemplo executável: três padrões em dez linhas cada
+
+Em linguagens com funções de primeira classe, muitos padrões encolhem:
+
+```python run
+# Strategy: uma função basta
+fretes = {'pac': lambda kg: 10 + 2 * kg, 'retirada': lambda kg: 0}
+print(fretes['pac'](3), fretes['retirada'](3))  # => 16 0
+
+# Decorator: acrescenta comportamento por fora
+def tentar(vezes):
+    def envolve(f):
+        def nova(*args):
+            for i in range(1, vezes + 1):
+                try:
+                    return f'{f(*args)} (tentativa {i})'
+                except ConnectionError:
+                    if i == vezes:
+                        raise
+        return nova
+    return envolve
+
+quedas = iter([True, True, False])
+
+@tentar(3)
+def buscar():
+    if next(quedas):
+        raise ConnectionError
+    return 'ok'
+
+print(buscar())  # => ok (tentativa 3)
+
+# Command com desfazer: guarda a operação inversa
+texto, historico = [], []
+def digitar(palavra):
+    texto.append(palavra)
+    historico.append(texto.pop)
+
+digitar('olá'); digitar('mundo')
+historico.pop()()
+print(texto)     # => ['olá']
+```
+
+## Armadilhas
+
+- **Padrão antes do problema**: uma interface com uma única implementação e nenhuma perspectiva de outra é só burocracia.
+- **Singleton como variável global**: esconde dependência e atrapalha testes. Crie um objeto só na inicialização e passe adiante.
+- **Confundir pelos diagramas**: Strategy e State têm o mesmo desenho; Adapter, Decorator e Proxy também se parecem. O que distingue é a **intenção**.
+
+## Estudos deste repositório
+
+- **Behavioral patterns**: [Chain of Responsibility](behavioral-patterns/chain-of-resposibility/chain-of-resposibility.md), [Command](behavioral-patterns/command/command.md), [Iterator](behavioral-patterns/iterator/iterator.md), [Mediator](behavioral-patterns/mediator/mediator.md), [Memento](behavioral-patterns/memento/memento.md), [Observer](behavioral-patterns/observer/observer.md), [State](behavioral-patterns/state/state.md), [Strategy](behavioral-patterns/stategy/strategy.md), [Template Method](behavioral-patterns/template-method/template-method.md), [Unit of Work](behavioral-patterns/unit-of-work/unit-of-work.md), [Visitor](behavioral-patterns/visitor/visitor.md)
+- **Creational patterns**: [Abstract Factory](creational-patterns/abstract-factory/abstract-factory.md), [Builder](creational-patterns/builder/builder.md), [Factory Method](creational-patterns/factory-method/factory-method.md), [Prototype](creational-patterns/prototype/prototype.md), [Singleton](creational-patterns/singleton/singleton.md)
+- **Structural patterns**: [Adapter](structural-patterns/adapter/adapter.md), [Bridge](structural-patterns/bridge/bridge.md), [Composite](structural-patterns/composite/composite.md), [Decorator](structural-patterns/decorator/decorator.md), [Facade](structural-patterns/facade/facade.md), [Flyweight](structural-patterns/flyweight/flyweight.md), [Proxy](structural-patterns/proxy/proxy.md), [Registry](structural-patterns/registry/registry.md)
+
+## Referências
+
+- [Refactoring Guru: Design Patterns (em português)](https://refactoring.guru/pt-br/design-patterns)
+- [SourceMaking](https://sourcemaking.com/design_patterns)
+- [Peter Norvig: Design Patterns in Dynamic Languages](https://norvig.com/design-patterns/)
+- Veja também: [SOLID](../engineering-principles/solid/solid.md)

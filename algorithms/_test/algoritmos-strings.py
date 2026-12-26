@@ -146,7 +146,7 @@ class AhoCorasick:
         for i, ch in enumerate(text):
             while node and ch not in node.next:
                 node = node.fail
-            node = node.next.get(ch, self.root)
+            node = node.next[ch] if node else self.root
             for pat_idx in node.out:
                 res.append((pat_idx, i))
         return res

@@ -46,7 +46,7 @@ Este guia apresenta, de forma detalhada e avançada, o **Firebase**, a plataform
 * **Email/Senha**
 * **Provedores OAuth**: Google, Facebook, Twitter, GitHub
 * **Telefone (SMS OTP)**
-* **Login Anônino**
+* **Login Anônimo**
 * **SAML / OpenID Connect** para identidade corporativa
 
 ### 3.2 Exemplo de Login com Email/Senha (Web)
@@ -69,10 +69,10 @@ await signInWithEmailAndPassword(auth, email, password);
 | -------------- | ------------------------------ | ---------------------------------- |
 | Modelo         | JSON tree                      | Coleções / Documentos (NoSQL)      |
 | Escalabilidade | Vertical (shards via location) | Horizontal (multi-region, shards)  |
-| Consultas      | Simples, em toda árvore        | Rich queries, índices compostos    |
+| Consultas      | Simples, por um campo          | Rich queries, índices compostos    |
 | Offline        | Suporte básico                 | Suporte avançado, SDK completo     |
-| Transações     | Limitadas                      | ACID multi-documento               |
-| Preço          | GB/mês, download, conexões     | GB/mês, leituras/escritas por 100k |
+| Transações     | Atômicas em um ponto da árvore | ACID multi-documento               |
+| Preço          | GB/mês, download, conexões     | Leituras, escritas, exclusões e GB |
 
 ---
 
@@ -84,7 +84,8 @@ await signInWithEmailAndPassword(auth, email, password);
 import { getFirestore, doc, setDoc, getDoc, collection, addDoc, query, where, getDocs } from 'firebase/firestore';
 const db = getFirestore();
 
-// Criar/Atualizar\await setDoc(doc(db, 'users', 'alice'), { age: 30 });
+// Criar ou substituir
+await setDoc(doc(db, 'users', 'alice'), { age: 30 });
 // Adicionar auto-ID
 await addDoc(collection(db, 'posts'), { title: 'Olá', body: '...' });
 // Ler documento
@@ -103,13 +104,20 @@ service cloud.firestore {
 
     // Usuário só lê/escreve seu próprio perfil
     match /users/{userId} {
-      allow read, write: if request.auth.uid == userId;
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
     // Coleção posts pública leitura, só autor pode escrever
     match /posts/{postId} {
       allow read: if true;
-      allow write: if request.auth.uid == resource.data.authorId;
+      // Na criação ainda não existe resource; o dado novo está em request.resource
+      allow create: if request.auth != null
+        && request.resource.data.authorId == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.authorId == request.auth.uid
+        && request.resource.data.authorId == resource.data.authorId;
+      allow delete: if request.auth != null
+        && resource.data.authorId == request.auth.uid;
     }
   }
 }
@@ -156,19 +164,26 @@ onValue(ref(rtdb, 'posts'), snapshot => { console.log(snapshot.val()); });
 * **Triggers**:
 
   * **HTTP** (`onRequest`)
-  * **Firestore** (`onCreate`, `onUpdate`)
-  * **Auth** (`user().onCreate`)
+  * **Firestore** (`onDocumentCreated`, `onDocumentUpdated`)
+  * **Auth** (bloqueio antes de criar conta ou entrar)
   * **Pub/Sub**, **Storage**, **Analytics**
 
 ### 7.1 Exemplo HTTP Function (Typescript)
 
 ```ts
-import * as functions from 'firebase-functions';
-import * as admin from 'firebase-admin';
-admin.initializeApp();
+import { onRequest } from 'firebase-functions/v2/https';
+import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { initializeApp } from 'firebase-admin/app';
 
-export const hello = functions.https.onRequest((req, res) => {
-  res.send('Olá do Cloud Function!');
+initializeApp();
+
+export const hello = onRequest({ region: 'southamerica-east1' }, (req, res) => {
+  res.send('Olá do Cloud Functions!');
+});
+
+export const aoCriarPost = onDocumentCreated('posts/{postId}', async (event) => {
+  // Pode ser entregue mais de uma vez: use event.id para não repetir o efeito
+  console.log(event.params.postId, event.data?.data());
 });
 ```
 
@@ -193,7 +208,7 @@ firebase deploy                                     # tudo
 ```js
 import { getStorage, ref as sref, uploadBytes, getDownloadURL } from 'firebase/storage';
 const storage = getStorage();
-const fileRef = sref(storage, 'uploads/image.png');
+const fileRef = sref(storage, `uploads/${auth.currentUser.uid}/image.png`);
 await uploadBytes(fileRef, file);
 const url = await getDownloadURL(fileRef);
 ```
@@ -201,11 +216,14 @@ const url = await getDownloadURL(fileRef);
 ### 9.2 Regras de Segurança
 
 ```js
+rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /uploads/{userId}/{allPaths=**} {
-      allow read;
-      allow write: if request.auth.uid == userId;
+      allow read: if true; // público: qualquer pessoa com o caminho lê
+      allow write: if request.auth != null && request.auth.uid == userId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
     }
   }
 }
@@ -251,11 +269,17 @@ firebase emulators:start --only auth,firestore,functions,hosting
 * **GitHub Actions**:
 
   ```yaml
-  - uses: w9jds/firebase-action@v2
-    with:
-      args: deploy --only hosting,firestore,functions
-    env:
-      FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+  # Credencial temporária por OIDC; o FIREBASE_TOKEN está obsoleto
+  permissions:
+    contents: read
+    id-token: write
+  steps:
+    - uses: actions/checkout@v7
+    - uses: google-github-actions/auth@v3
+      with:
+        workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+        service_account: ${{ vars.DEPLOY_SA }}
+    - run: npx firebase-tools deploy --only hosting,firestore --project meu-projeto
   ```
 * **Fastlane** para apps iOS/Android integrando Crashlytics e App Distribution.
 
@@ -277,3 +301,56 @@ firebase emulators:start --only auth,firestore,functions,hosting
 ## 15. Conclusão
 
 Firebase fornece um ecossistema completo para desenvolvimento rápido de apps escaláveis, integrando autenticação, banco de dados, funções serverless, hosting e observabilidade. Dominar seus serviços, segurança e pipelines CI/CD é essencial para construir produtos robustos e ágeis.
+
+---
+
+## Testar as regras de segurança
+
+As regras **são** o seu back-end: qualquer pessoa pode chamar o Firestore direto, sem passar pela sua tela. Teste o que deve ser **negado**:
+
+```js
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import { doc, setDoc } from 'firebase/firestore';
+
+const env = await initializeTestEnvironment({
+  projectId: 'demo-teste', // o prefixo demo- garante que nada real é tocado
+  firestore: { rules: readFileSync('firestore.rules', 'utf8') },
+});
+
+const ana = env.authenticatedContext('ana').firestore();
+await assertSucceeds(setDoc(doc(ana, 'posts/1'), { authorId: 'ana', title: 'oi' }));
+await assertFails(setDoc(doc(ana, 'posts/2'), { authorId: 'bia', title: 'em nome de outra' }));
+
+await env.cleanup();
+```
+
+```bash
+firebase emulators:exec --only firestore "node regras.test.mjs"
+```
+
+## Modelar e pagar pouco
+
+O Firestore cobra por documento lido. Uma lista de 50 posts que busca o autor de cada um custa 100 leituras.
+
+- Copie `autorNome` e `autorFoto` para dentro do post e atualize com uma função quando mudarem.
+- Conte com `getCountFromServer()` em vez de baixar os documentos.
+- Pagine com `startAfter(ultimoDoc)`; pular com *offset* cobra pelos pulados.
+- Desligue o `onSnapshot` ao sair da tela.
+- Configure alertas de orçamento. **Alerta avisa, não corta o gasto.**
+
+## Armadilhas
+
+- **`allow read, write: if true`** "só para desenvolver": é o vazamento mais comum. Use os emuladores.
+- **Esconder a chave de API do app web**: ela só identifica o projeto e é pública. Quem protege são as regras e o App Check.
+- **Regra não é filtro**: a consulta precisa ter o `where` compatível, ou falha inteira.
+- **Contador muito disputado**: muitas escritas por segundo no mesmo documento geram conflito. Divida em vários e some.
+- **Admin SDK ignora as regras**: valide a permissão no código da função.
+
+## Referências
+
+- [Firebase: documentação](https://firebase.google.com/docs)
+- [Regras de segurança do Firestore](https://firebase.google.com/docs/firestore/security/get-started)
+- [Testes de regras](https://firebase.google.com/docs/rules/unit-tests)
+- [Preços](https://firebase.google.com/pricing)
+- Veja também: [Cloud Functions](../cloud-functions/cloud-functions.md), [NoSQL](../../../database/nosql/nosql.md)

@@ -1,45 +1,44 @@
+"""Unit of Work sobre SQLite: ou todas as gravações valem, ou nenhuma."""
+import sqlite3
+
+
 class UnitOfWork:
-    def __init__(self):
+    def __init__(self, conn):
+        self._conn = conn
         self._operations = []
 
-    def register(self, operation):
-        self._operations.append(operation)
+    def register(self, sql, params=()):
+        self._operations.append((sql, params))
 
     def commit(self):
-        for operation in self._operations:
-            operation()
+        # O `with` da conexão faz COMMIT no fim ou ROLLBACK se houver exceção.
+        with self._conn:
+            for sql, params in self._operations:
+                self._conn.execute(sql, params)
+        self._operations.clear()
 
-# Exemplo real de uso
+
 class UserRegistrationService:
-    @staticmethod
-    def call(user_params, profile_params):
-        uow = UnitOfWork()
+    def __init__(self, conn):
+        self._conn = conn
 
-        user = User(user_params)
-        profile = Profile(profile_params)
-
-        uow.register(lambda: user.save())
-        uow.register(lambda: (setattr(profile, 'user', user), profile.save()))
-        uow.register(lambda: AuditLog.create("UserCreated", user.to_json()))
-
+    def call(self, email, bio):
+        uow = UnitOfWork(self._conn)
+        uow.register("INSERT INTO users(email) VALUES (?)", (email,))
+        uow.register("INSERT INTO profiles(email, bio) VALUES (?, ?)", (email, bio))
         uow.commit()
 
-# Mock de classes auxiliares
-class User:
-    def __init__(self, params):
-        pass
-    def save(self):
-        pass
-    def to_json(self):
-        return "{}"
 
-class Profile:
-    def __init__(self, params):
-        self.user = None
-    def save(self):
-        pass
+if __name__ == "__main__":
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE users(email TEXT PRIMARY KEY)")
+    conn.execute("CREATE TABLE profiles(email TEXT, bio TEXT NOT NULL)")
+    service = UserRegistrationService(conn)
 
-class AuditLog:
-    @staticmethod
-    def create(action, data):
-        pass
+    service.call("ana@example.com", "dev")
+    try:
+        service.call("bia@example.com", None)  # bio é obrigatória: a segunda gravação falha
+    except sqlite3.IntegrityError as error:
+        print("desfeito:", error)
+
+    print(conn.execute("SELECT email FROM users").fetchall())  # [('ana@example.com',)]

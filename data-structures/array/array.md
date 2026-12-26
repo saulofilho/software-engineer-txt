@@ -1,58 +1,88 @@
-### **Adição de elementos**
+# Array
 
-- `push(obj)` → Adiciona um elemento ao final do array.
-- `<< obj` → Atalho para `push`.
-- `unshift(obj)` → Adiciona um elemento no início do array.
-- `insert(index, obj)` → Insere um elemento em uma posição específica.
+Sequência de elementos em posições contíguas de memória, acessados por índice. Como todos ocupam o mesmo espaço, o endereço de `a[i]` é uma conta (`base + i * tamanho`), por isso o acesso é O(1).
 
-### **Remoção de elementos**
+Em Ruby, Python e JavaScript o "array" é **dinâmico**: quando enche, o runtime reserva um bloco maior e copia tudo. Uma inserção isolada pode custar O(n), mas a média ao longo de muitas é O(1) *amortizado*.
 
-- `pop` → Remove e retorna o último elemento do array.
-- `shift` → Remove e retorna o primeiro elemento do array.
-- `delete(obj)` → Remove todas as ocorrências de um objeto.
-- `delete_at(index)` → Remove o elemento no índice especificado.
-- `compact` → Remove valores `nil` (não modifica o original).
-- `compact!` → Remove `nil` diretamente no array original.
+| Operação | Custo | Motivo |
+| --- | --- | --- |
+| Ler ou escrever `a[i]` | O(1) | cálculo do endereço |
+| `push` / `pop` no fim | O(1) amortizado | não move ninguém |
+| Inserir ou remover no meio | O(n) | desloca os seguintes |
+| Buscar um valor | O(n) | olha um por um |
+| Buscar em array ordenado | O(log n) | [busca binária](../../algorithms/binary-search/binary-search.md) |
 
-### **Consulta e acesso**
+## Quando usar
 
-- `first` → Retorna o primeiro elemento.
-- `last` → Retorna o último elemento.
-- `at(index)` → Retorna o elemento no índice especificado.
-- `fetch(index, default)` → Retorna o valor no índice, ou um valor padrão se não existir.
-- `include?(obj)` → Verifica se o array contém o objeto.
-- `index(obj)` → Retorna o índice do primeiro elemento igual ao `obj`.
-- `rindex(obj)` → Retorna o índice da última ocorrência do `obj`.
+- Você acessa por posição ou percorre tudo em ordem.
+- As inserções acontecem no fim.
 
-### **Iteração e manipulação**
+**Prefira outra estrutura** se a pergunta principal for "existe?" ([set](../set/set.md)), "qual o valor desta chave?" ([hash](../hash/hash.md)) ou se você remove do início o tempo todo ([deque](../deque/deque.md)).
 
-- `each { |el| bloco }` → Itera sobre os elementos do array.
-- `map { |el| bloco }` → Retorna um novo array com os elementos transformados.
-- `map! { |el| bloco }` → Modifica o próprio array.
-- `select { |el| bloco }` → Retorna um novo array com os elementos que atendem à condição.
-- `reject { |el| bloco }` → Retorna um array sem os elementos que atendem à condição.
-- `reduce { |memo, el| bloco }` → Acumula um valor aplicando uma operação em sequência.
+## Exemplo: janela deslizante
 
-### **Ordenação e modificação**
+Maior soma de `k` elementos seguidos. Recalcular cada janela custa O(n·k); aproveitar a anterior custa O(n).
 
-- `sort` → Retorna um novo array ordenado.
-- `sort!` → Ordena o array original.
-- `reverse` → Retorna um novo array com a ordem invertida.
-- `reverse!` → Inverte a ordem do próprio array.
-- `uniq` → Remove elementos duplicados sem modificar o original.
-- `uniq!` → Remove duplicatas no array original.
+```ruby run
+def max_window_sum(nums, k)
+  sum = nums.first(k).sum
+  best = sum
+  (k...nums.size).each do |i|
+    sum += nums[i] - nums[i - k] # entra um, sai outro
+    best = [best, sum].max
+  end
+  best
+end
 
-### **Conversões e manipulação de conteúdo**
+p max_window_sum([2, 1, 5, 1, 3, 2], 3) # => 9
+```
 
-- `join(separador)` → Converte o array em string, separando por `separador`.
-- `split(separador)` → Transforma uma string em array.
-- `flatten` → Achata arrays aninhados em um só nível.
-- `flatten!` → Modifica o array original para ser achatado.
-- `zip(outro_array)` → Junta dois arrays em pares.
+## Métodos do Ruby que mais aparecem
 
-### **Operações matemáticas e de agregação**
+| Grupo | Métodos |
+| --- | --- |
+| Adicionar | `push` / `<<` (fim), `unshift` (início), `insert(i, x)` |
+| Remover | `pop`, `shift`, `delete(x)` (todas as ocorrências), `delete_at(i)`, `compact` (tira `nil`) |
+| Consultar | `first`, `last`, `at(i)`, `fetch(i, padrão)`, `dig`, `include?`, `index`, `rindex` |
+| Transformar | `map`, `select`, `reject`, `reduce`, `flat_map`, `zip`, `flatten`, `uniq` |
+| Ordenar | `sort`, `sort_by`, `reverse`, `min_by`, `max_by` |
+| Agrupar | `group_by`, `partition`, `each_slice(n)`, `each_cons(n)`, `tally` |
+| Agregar | `sum`, `min`, `max`, `count(x)`, `join(sep)` |
 
-- `sum` → Soma os elementos do array.
-- `min` → Retorna o menor valor.
-- `max` → Retorna o maior valor.
-- `count(obj)` → Conta quantas vezes o objeto aparece.
+A versão com `!` (`map!`, `sort!`, `uniq!`) altera o próprio array. Cuidado: `uniq!` e `compact!` devolvem `nil` quando nada mudou, então não encadeie chamadas nelas.
+
+```ruby run
+notas = [7, 9, 7, 10, 4]
+p notas.tally                      # => {7=>2, 9=>1, 10=>1, 4=>1}
+p notas.partition { |n| n >= 7 }   # => [[7, 9, 7, 10], [4]]
+p notas.each_cons(2).map { |a, b| b - a } # => [2, -2, 3, -6]
+p [1, 2, 3].uniq!                  # => nil
+```
+
+`split` não é método de Array: é de String, e **devolve** um array (`"a,b".split(",")`).
+
+## Armadilhas
+
+- **Referência compartilhada:** `Array.new(3, [])` repete o *mesmo* array três vezes. Use o bloco.
+- **`fetch` ou `[]`:** `a[99]` devolve `nil` em silêncio; `a.fetch(99)` levanta `IndexError`.
+- **Alterar durante a iteração** pula elementos. Monte um novo com `reject`.
+
+```ruby run
+errado = Array.new(2, [])
+errado[0] << 1
+p errado # => [[1], [1]]
+
+certo = Array.new(2) { [] }
+certo[0] << 1
+p certo  # => [[1], []]
+```
+
+## Exercícios
+
+1. Encontre dois números que somam `alvo` em O(n). *Dica: [hash](../hash/hash.md).*
+2. Rotacione um array `k` posições sem criar outro. *Dica: três inversões.*
+
+## Referências
+
+- [Ruby: Array](https://docs.ruby-lang.org/en/3.4/Array.html)
+- [Python: complexidade das operações](https://wiki.python.org/moin/TimeComplexity)

@@ -1,16 +1,20 @@
+require "logger"
+
 class Registry
   @items = {}
 
-  def self.register(key, instance)
-    @items[key] = instance
-  end
+  class << self
+    def register(key, instance)
+      @items[key] = instance
+    end
 
-  def self.get(key)
-    @items[key]
+    # fetch avisa quando a chave não existe; [] devolveria nil em silêncio.
+    def get(key)
+      @items.fetch(key)
+    end
   end
 end
 
 # Uso do Registry
-Registry.register(:logger, Logger.new(STDOUT))
-logger = Registry.get(:logger)
-logger.info("Registry Pattern funcionando!")
+Registry.register(:logger, Logger.new($stdout))
+Registry.get(:logger).info("Registry Pattern funcionando!")
